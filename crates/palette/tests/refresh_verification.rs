@@ -6,8 +6,8 @@
 mod common;
 
 use common::*;
-use palette_server::errors::ErrCode;
-use palette_server::ops::records;
+use palette::errors::ErrCode;
+use palette::ops::records;
 use serde_json::{Value, json};
 
 const ADR: &str = "docs/adr/adr-0001-naming.rst";

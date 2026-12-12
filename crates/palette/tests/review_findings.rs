@@ -6,10 +6,10 @@
 mod common;
 
 use common::*;
-use palette_server::docs::{Role, Snapshot};
-use palette_server::errors::ErrCode;
-use palette_server::ops::{self, records};
-use palette_server::vfs::DiskSource;
+use palette::docs::{Role, Snapshot};
+use palette::errors::ErrCode;
+use palette::ops::{self, records};
+use palette::vfs::DiskSource;
 use serde_json::json;
 
 fn edit(p: &Proj, kind: &str, document: &str, target: &str, body: &str) -> ToolResult {

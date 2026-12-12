@@ -5,11 +5,11 @@
 mod common;
 
 use common::*;
-use palette_server::edit::WRAP_COLUMN;
-use palette_server::ops::{self, records};
-use palette_server::reflow::{WIDTH, reflow_source, shape, wrap_fragment};
-use palette_server::rst::{Doc, Kind};
-use palette_server::text::Source;
+use palette::edit::WRAP_COLUMN;
+use palette::ops::{self, records};
+use palette::reflow::{WIDTH, reflow_source, shape, wrap_fragment};
+use palette::rst::{Doc, Kind};
+use palette::text::Source;
 use serde_json::json;
 
 const LONG: &str = "far longer than the width of seventy-nine columns";
@@ -656,18 +656,6 @@ fn a_document_that_does_not_lint_clean_after_the_pass_blocks_the_reflow() {
     });
     let before = p.snapshot();
     let err = reflow(&p, &["docs/spec/thing.rst"]).expect_err("lint error");
-    assert_eq!(
-        err.code,
-        palette_server::errors::ErrCode::InvariantViolation
-    );
+    assert_eq!(err.code, palette::errors::ErrCode::InvariantViolation);
     assert_eq!(p.snapshot(), before);
-}
-
-#[test]
-fn the_server_does_not_expose_reflow_as_a_tool() {
-    assert!(
-        palette_server::server::tool_annotations()
-            .iter()
-            .all(|(n, _, _)| !n.contains("reflow"))
-    );
 }

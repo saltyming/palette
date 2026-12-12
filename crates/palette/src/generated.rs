@@ -159,6 +159,7 @@ pub fn generate(
     plan: &StagingPlan,
 ) -> BTreeMap<PathBuf, Source> {
     let mut out = BTreeMap::new();
+    let license = crate::checks::Checks::read(snap).license;
     for fam in [Family::Rfc, Family::Adr, Family::Changeset] {
         let has_docs = snap.files.iter().any(|f| {
             matches!(
@@ -173,14 +174,30 @@ pub fn generate(
         if !has_docs && !has_index {
             continue;
         }
-        let src = match fam {
+        let mut src = match fam {
             Family::Changeset => changeset_index(snap, records, sets),
             _ => record_index(snap, records, fam),
         };
+        if let Some(l) = &license
+            && l.indexes
+            && crate::license::carries(l, &snap.loc, fam)
+        {
+            src = crate::license::with_header(&src, l);
+        }
         out.insert(index_path, src);
     }
     for staged in plan.docs.values() {
-        out.insert(snap.loc.mirror_file(&staged.target), staged.source.clone());
+        // A staging document carries its source's header; one an accepted edit creates
+        // carries the header its document will start with once promoted.
+        let mut src = staged.source.clone();
+        if !staged.from_existing
+            && let Some(l) = &license
+            && let crate::layout::Target::Family(fam, _) = &staged.target
+            && crate::license::carries(l, &snap.loc, *fam)
+        {
+            src = crate::license::with_header(&src, l);
+        }
+        out.insert(snap.loc.mirror_file(&staged.target), src);
     }
     out
 }

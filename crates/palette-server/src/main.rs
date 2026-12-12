@@ -3,14 +3,15 @@
 //! Owns argument handling and process startup only. `palette` serves MCP,
 //! `palette check <project>` prints lint findings, `palette generate <project>` writes the
 //! generated files, `palette reflow <project> [paths]` rewraps the prose of existing
-//! documents, `palette --read-only-tools` prints
+//! documents, `palette search`, `palette related` and `palette read` query the
+//! graph of the documents, `palette --read-only-tools` prints
 //! the read tool names and `palette --version` prints the version. The work is in the
-//! `palette_server` library.
+//! `palette` library; the MCP layer is in this crate's `server` module.
 
 use std::path::PathBuf;
 
-use palette_server::ops::Ctx;
-use palette_server::project::{ProcessEnv, Roots};
+use palette::ops::Ctx;
+use palette::project::{ProcessEnv, Roots};
 use palette_server::server::{PaletteServer, read_only_tool_names};
 use rmcp::ServiceExt;
 
@@ -20,18 +21,21 @@ fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let code = match args.first().map(String::as_str) {
         None => serve(),
-        Some("check") => match args.get(1) {
-            Some(p) if args.len() == 2 => palette_server::cli::check(p),
-            _ => usage(),
-        },
+        Some("check") if args.len() >= 2 => palette::cli::check_args(&args[1..]),
+        Some("allow") => palette::cli::allow(&args[1..]),
+        Some("revoke") => palette::cli::revoke(&args[1..]),
+        Some("spdx") => palette::cli::spdx(&args[1..]),
         Some("generate") => match args.get(1) {
-            Some(p) if args.len() == 2 => palette_server::cli::generate(p),
+            Some(p) if args.len() == 2 => palette::cli::generate(p),
             _ => usage(),
         },
         Some("reflow") => match args.get(1) {
-            Some(p) => palette_server::cli::reflow(p, &args[2..]),
+            Some(p) => palette::cli::reflow(p, &args[2..]),
             None => usage(),
         },
+        Some("search") => palette::cli::search(&args[1..]),
+        Some("related") => palette::cli::related(&args[1..]),
+        Some("read") => palette::cli::read(&args[1..]),
         Some("--read-only-tools") if args.len() == 1 => {
             for name in read_only_tool_names() {
                 println!("{name}");
@@ -50,12 +54,27 @@ fn main() {
 fn usage() -> i32 {
     eprintln!("usage: palette                  serve MCP over stdio");
     eprintln!(
-        "       palette check <project>  print lint findings; exit 1 on an error (needs no _palette/)"
+        "       palette check <project> [--run-modules] [--edit-check both|base|sentences|off]"
     );
+    eprintln!(
+        "                                print lint findings; exit 1 on an error (needs no _palette/)"
+    );
+    eprintln!(
+        "       palette allow <project> <module>   let the project's module run (the user's consent)"
+    );
+    eprintln!("       palette revoke <project> <module>  withdraw that consent");
     eprintln!("       palette generate <project>  write the indexes and staging documents");
+    eprintln!(
+        "       palette spdx <project> [--fix]  list (or, with --fix, add) missing license headers"
+    );
     eprintln!(
         "       palette reflow <project> [paths]  rewrap the prose of the project's documents at 79 columns"
     );
+    eprintln!(
+        "       palette search <project> <words...> [--kind k] [--family f] [--status s] [--limit n] [--json]"
+    );
+    eprintln!("       palette related <project> <node> [--edge k] [--depth n] [--json]");
+    eprintln!("       palette read <project> <node> [--as maintained|staged|both] [--json]");
     eprintln!("       palette --read-only-tools");
     eprintln!("       palette --version");
     2

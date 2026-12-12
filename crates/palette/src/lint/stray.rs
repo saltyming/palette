@@ -82,7 +82,7 @@ fn walk(cx: &Cx, dir: &Path, out: &mut Vec<PathBuf>) {
 fn report(cx: &Cx, path: &Path, out: &mut Vec<Finding>) {
     let rel = rel_slash(&cx.snap.root, path);
     out.push(Finding {
-        rule: "P015",
+        rule: "P015".to_string(),
         severity: Severity::Error,
         file: rel.clone(),
         line: 1,

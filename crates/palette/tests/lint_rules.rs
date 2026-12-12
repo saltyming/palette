@@ -4,7 +4,7 @@
 mod common;
 
 use common::*;
-use palette_server::lint::{self, Severity};
+use palette::lint::{self, Severity};
 
 fn failing(rule: &str, file: &str, needle: &str, mutate: impl FnOnce(&Proj)) {
     let p = Proj::valid();
@@ -1008,7 +1008,7 @@ fn p006_changes_single_file_families() {
 #[test]
 fn p006_changes_names_an_internal_family_by_its_logical_name() {
     let p = Proj::valid();
-    palette_server::ops::init::layout_set(
+    palette::ops::init::layout_set(
         &p.ctx,
         params(
             &p,

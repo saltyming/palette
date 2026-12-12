@@ -10,7 +10,9 @@ pub mod backlog;
 pub mod init;
 pub mod records;
 pub mod reflow;
+pub mod spdx;
 pub mod state;
+pub mod summarize;
 
 use std::io;
 use std::path::Path;
@@ -42,6 +44,8 @@ pub struct Ctx {
     pub clock_now: Arc<dyn Fn() -> String + Send + Sync>,
     /// Test seam: called before each rename or delete of a commit.
     pub commit_hook: Option<CommitHook>,
+    /// The consent file that says which executable modules may run; `None` runs none.
+    pub consent: Option<std::path::PathBuf>,
 }
 
 impl Ctx {
@@ -53,6 +57,21 @@ impl Ctx {
             clock: Arc::new(today_utc),
             clock_now: Arc::new(now_utc),
             commit_hook: None,
+            consent: crate::modules::consent_path(),
+        }
+    }
+
+    /// The lint options of a tool call: the modules the consent file allows, the
+    /// given edit check mode over the setting, and the paths being checked.
+    pub fn lint_options(
+        &self,
+        edit_check: Option<crate::checks::EditCheck>,
+        paths: Vec<String>,
+    ) -> lint::LintOptions {
+        lint::LintOptions {
+            edit_check,
+            modules: lint::ModuleRun::Consented(self.consent.clone()),
+            paths,
         }
     }
 }
@@ -106,6 +125,9 @@ pub struct Session<'o, 'a> {
     pub today: String,
     /// The current UTC time to the minute.
     pub now: String,
+    /// The checks document's license setting, which every new document of a family
+    /// that carries the header starts with.
+    pub license: Option<crate::checks::License>,
 }
 
 impl Session<'_, '_> {
@@ -176,11 +198,19 @@ impl Session<'_, '_> {
     }
 
     /// Stores new content for `path`. A file that does not exist yet gets the project's
-    /// line ending; an existing file (a palette document, or a document a changeset
-    /// edits) keeps the endings of the lines it already had.
+    /// line ending, and the license header when its family carries one; an existing
+    /// file (a palette document, or a document a changeset edits) keeps the endings of
+    /// the lines it already had, and its header as it is.
     pub fn put(&mut self, path: &Path, src: &Source) -> Res<()> {
         if self.snap.file(path).is_none() && !self.snap.is_referenced(path) {
-            let converted = generated::with_eol(src.clone(), self.project_eol());
+            let mut new = src.clone();
+            if let Some(l) = &self.license
+                && crate::license::family_at(&self.snap.loc, path)
+                    .is_some_and(|f| crate::license::carries(l, &self.snap.loc, f))
+            {
+                new = crate::license::with_header(&new, l);
+            }
+            let converted = generated::with_eol(new, self.project_eol());
             return self.put_raw(path, &converted);
         }
         self.put_raw(path, src)
@@ -223,6 +253,29 @@ fn run_transaction<F>(
 where
     F: FnOnce(&mut Session<'_, '_>) -> Res<Vec<String>>,
 {
+    transaction(ctx, project, dry_run, need_layout, true, op)
+}
+
+/// What `op` would change, as a dry run without the lint gate: for a report that
+/// writes nothing, so an error already in a file it would touch does not hide it.
+fn preview<F>(ctx: &Ctx, project: &str, op: F) -> Res<WriteResult>
+where
+    F: FnOnce(&mut Session<'_, '_>) -> Res<Vec<String>>,
+{
+    transaction(ctx, project, true, false, false, op)
+}
+
+fn transaction<F>(
+    ctx: &Ctx,
+    project: &str,
+    dry_run: bool,
+    need_layout: bool,
+    gate: bool,
+    op: F,
+) -> Res<WriteResult>
+where
+    F: FnOnce(&mut Session<'_, '_>) -> Res<Vec<String>>,
+{
     let root = ctx.roots.resolve_project(project)?;
     let palette_dir = root.join(crate::layout::PALETTE_DIR);
     if need_layout && !palette_dir.join("layout.rst").is_file() {
@@ -247,6 +300,7 @@ where
     let snap = Snapshot::load(&ov, &root)?;
     refuse_without_staging(&snap)?;
     let an = Analysis::build(&snap);
+    let license = crate::checks::Checks::read(&snap).license;
     let allocated = {
         let mut sess = Session {
             ov: &mut ov,
@@ -254,10 +308,11 @@ where
             an,
             today: (ctx.clock)(),
             now: (ctx.clock_now)(),
+            license,
         };
         op(&mut sess)?
     };
-    finish(ctx, &root, &mut ov, dry_run, allocated)
+    finish(ctx, &root, &mut ov, dry_run, gate, allocated)
 }
 
 /// Refuses a project whose `layout.rst` places no staging folder (the line is missing,
@@ -294,7 +349,7 @@ where
     let disk = DiskSource;
     let mut ov = Overlay::new(&disk);
     let allocated = op(&mut ov, &root, &(ctx.clock)())?;
-    finish(ctx, &root, &mut ov, dry_run, allocated)
+    finish(ctx, &root, &mut ov, dry_run, true, allocated)
 }
 
 /// The line ending of `layout.rst`, which new files follow.
@@ -363,6 +418,7 @@ fn finish(
     root: &Path,
     ov: &mut Overlay<'_>,
     dry_run: bool,
+    gate: bool,
     allocated: Vec<String>,
 ) -> Res<WriteResult> {
     regenerate(ov, root)?;
@@ -370,10 +426,10 @@ fn finish(
     let touched: Vec<String> = changes.iter().map(|(p, _, _)| rel_slash(root, p)).collect();
     let snap = Snapshot::load(&*ov, root)?;
     let an = Analysis::build(&snap);
-    let findings = lint::run(&*ov, &snap, &an);
+    let findings = lint::run_with(&*ov, &snap, &an, &ctx.lint_options(None, touched.clone()));
     let blocking: Vec<&lint::Finding> = findings
         .iter()
-        .filter(|f| f.severity == Severity::Error && touched.contains(&f.file))
+        .filter(|f| gate && f.severity == Severity::Error && touched.contains(&f.file))
         .collect();
     if !blocking.is_empty() {
         let mut msg = format!(

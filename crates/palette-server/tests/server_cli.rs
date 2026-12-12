@@ -1,5 +1,6 @@
 //! The command line and the MCP server, exercised through the built binary.
 
+#[path = "../../palette/tests/common/mod.rs"]
 mod common;
 
 use std::io::{BufRead, BufReader, Write};
@@ -61,6 +62,9 @@ fn read_only_tools_come_from_the_annotations() {
         vec![
             "palette_layout",
             "palette_lint",
+            "palette_read",
+            "palette_related",
+            "palette_search",
             "palette_status",
             "palette_template"
         ]
@@ -69,8 +73,13 @@ fn read_only_tools_come_from_the_annotations() {
     api.sort();
     assert_eq!(printed, api);
     let ann = tool_annotations();
-    assert_eq!(ann.len(), 20);
-    for added in ["palette_generate", "palette_record_refresh"] {
+    assert_eq!(ann.len(), 25);
+    for added in [
+        "palette_generate",
+        "palette_record_refresh",
+        "palette_summarize",
+        "palette_spdx",
+    ] {
         assert!(ann.iter().any(|(n, _, _)| n == added), "{added}");
     }
     for (name, ro, destructive) in &ann {
@@ -415,7 +424,7 @@ fn mcp_lists_tools_and_serves_calls() {
     });
     let list = c.request("tools/list", json!({}));
     let tools = list["result"]["tools"].as_array().expect("tools");
-    assert_eq!(tools.len(), 20);
+    assert_eq!(tools.len(), 25);
     for t in tools {
         let name = t["name"].as_str().expect("name");
         assert!(
@@ -431,7 +440,7 @@ fn mcp_lists_tools_and_serves_calls() {
         .iter()
         .filter(|t| t["annotations"]["readOnlyHint"] == json!(false))
         .collect();
-    assert_eq!(write_tools.len(), 16);
+    assert_eq!(write_tools.len(), 18);
     for t in write_tools.iter().filter(|t| t["name"] != "palette_init") {
         assert!(
             t["inputSchema"]["properties"].get("dry_run").is_some(),
@@ -479,6 +488,35 @@ fn mcp_lists_tools_and_serves_calls() {
     );
     let (err, text) = c.call("palette_template", json!({"family": "adr"}));
     assert!(!err && text.contains("ADR-<NNNN>"));
+
+    // The graph reads, and a summary written through the server.
+    let (err, text) = c.call(
+        "palette_search",
+        json!({"project": p.arg(), "query": "beta rules", "limit": 3}),
+    );
+    assert!(!err, "{text}");
+    let v: Value = serde_json::from_str(&text).expect("json");
+    assert_eq!(v["results"][0]["id"], "RFC-0002");
+    let (err, text) = c.call(
+        "palette_related",
+        json!({"project": p.arg(), "node": "RFC-0002", "edges": ["edits"]}),
+    );
+    assert!(!err, "{text}");
+    assert!(text.contains("RFC-0002 Replace: spec/thing.rst#Contract"));
+    let (err, text) = c.call(
+        "palette_read",
+        json!({"project": p.arg(), "node": "docs/spec/thing.rst#Contract", "as": "staged"}),
+    );
+    assert!(!err && text.contains("two operations"), "{text}");
+    let (err, text) = c.call(
+        "palette_summarize",
+        json!({"project": p.arg(), "node": "docs/spec/thing.rst#Contract", "summary": "One operation."}),
+    );
+    assert!(!err, "{text}");
+    assert!(
+        p.read("docs/spec/thing.rst")
+            .contains(":Summary: One operation.")
+    );
     let (err, text) = c.call(
         "palette_backlog_add",
         json!({"project": p.arg(), "title": "x"}),
@@ -659,4 +697,129 @@ fn check_stays_read_only() {
         Some(1)
     );
     assert_eq!(p.snapshot(), before);
+}
+
+#[test]
+fn the_server_does_not_expose_reflow_as_a_tool() {
+    assert!(
+        tool_annotations()
+            .iter()
+            .all(|(n, _, _)| !n.contains("reflow"))
+    );
+}
+
+#[test]
+fn search_related_and_read_on_the_command_line() {
+    let p = Proj::valid();
+    let out = bin()
+        .args(["search", &p.arg(), "beta", "rules", "--limit", "2"])
+        .output()
+        .expect("run");
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let text = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        text.starts_with("RFC-0002  [record, rfc, Accepted]"),
+        "{text}"
+    );
+    let out = bin()
+        .args(["search", &p.arg(), "beta", "--kind", "edit", "--json"])
+        .output()
+        .expect("run");
+    let v: Value = serde_json::from_slice(&out.stdout).expect("json");
+    assert!(
+        v["results"]
+            .as_array()
+            .expect("results")
+            .iter()
+            .all(|r| r["kind"] == "edit")
+    );
+    let out = bin()
+        .args(["related", &p.arg(), "RFC-0002", "--edge", "changes"])
+        .output()
+        .expect("run");
+    assert!(out.status.success());
+    let text = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        text.contains("-> changes from RFC-0002 (depth 1)"),
+        "{text}"
+    );
+    assert!(text.contains("docs/spec/thing.rst#Contract"));
+    let out = bin()
+        .args([
+            "read",
+            &p.arg(),
+            "docs/spec/thing.rst#Contract",
+            "--as",
+            "maintained",
+        ])
+        .output()
+        .expect("run");
+    let text = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        text.contains("--- maintained ---") && !text.contains("--- staged ---"),
+        "{text}"
+    );
+    // Usage errors exit 2, an unknown node 1.
+    assert_eq!(
+        bin()
+            .args(["search", &p.arg()])
+            .status()
+            .expect("run")
+            .code(),
+        Some(2)
+    );
+    assert_eq!(
+        bin()
+            .args(["related", &p.arg(), "RFC-0002", "--bogus", "x"])
+            .status()
+            .expect("run")
+            .code(),
+        Some(2)
+    );
+    assert_eq!(
+        bin()
+            .args(["read", &p.arg(), "RFC-0099"])
+            .output()
+            .expect("run")
+            .status
+            .code(),
+        Some(1)
+    );
+}
+
+#[test]
+fn spdx_lists_then_fixes_missing_headers() {
+    let p = Proj::valid();
+    p.write(
+        "docs/checks.rst",
+        "Checks — Sample\n===============\n\n:Status: Maintained\n:Date: 2026-12-01\n\nSettings\n--------\n\nNone.\n\nRules\n-----\n\nNone.\n\nModules\n-------\n\nNone.\n\nLicense\n-------\n\n:Expression: MIT\n",
+    );
+    let before = p.snapshot();
+    let out = bin().args(["spdx", &p.arg()]).output().expect("run");
+    assert_eq!(out.status.code(), Some(1));
+    let text = String::from_utf8_lossy(&out.stdout);
+    assert!(text.lines().any(|l| l == "docs/spec/thing.rst"), "{text}");
+    assert_eq!(p.snapshot(), before);
+    let out = bin()
+        .args(["spdx", &p.arg(), "--fix"])
+        .output()
+        .expect("run");
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(
+        p.read("docs/spec/thing.rst")
+            .starts_with(".. SPDX-License-Identifier: MIT\n\n")
+    );
+    assert_eq!(
+        bin().args(["spdx", &p.arg()]).status().expect("run").code(),
+        Some(0)
+    );
+    assert_eq!(bin().args(["spdx"]).status().expect("run").code(), Some(2));
 }

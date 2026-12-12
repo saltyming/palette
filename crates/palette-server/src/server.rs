@@ -16,10 +16,10 @@ use rmcp::{
 };
 use serde_json::json;
 
-use crate::errors::{PalError, Res};
-use crate::ops::{self, Ctx};
-use crate::params::*;
-use crate::tools;
+use palette::errors::{PalError, Res};
+use palette::ops::{self, Ctx};
+use palette::params::*;
+use palette::tools;
 
 /// The palette MCP server.
 #[derive(Clone)]
@@ -59,7 +59,7 @@ where
         Ok(Ok(text)) => ok_text(text),
         Ok(Err(e)) => err_result(&e),
         Err(join) => err_result(&PalError::new(
-            crate::errors::ErrCode::IoError,
+            palette::errors::ErrCode::IoError,
             format!("the tool stopped unexpectedly: {join}"),
         )),
     }
@@ -68,7 +68,7 @@ where
 #[tool_router]
 impl PaletteServer {
     #[tool(
-        description = "Checks the palette documents of one project against the house style and the templates and returns the findings, errors first. Input: `project` (absolute path of the project folder; without _palette/layout.rst the families are found from the documents themselves), optional `paths` (project-relative files or folders; only findings inside them are returned, but every rule still runs on the whole project so cross-file rules stay correct). Output: JSON with `errors`, `warnings` and `findings`, each finding having `rule` (P001 to P017), `severity` (error or warning), `file`, `line` and `message`. Changes nothing. Refuses a project outside the server's roots and a project without _palette/layout.rst.",
+        description = "Checks the palette documents of one project against the house style, the templates and the project's own rules, and returns the findings, errors first. Input: `project` (absolute path of the project folder; without _palette/layout.rst the families are found from the documents themselves), optional `paths` (project-relative files or folders; only findings inside them are returned, but every rule still runs on the whole project so cross-file rules stay correct), optional `edit_check` (how rule P021 checks changeset edits for this call: both, base, sentences or off; default: the checks document's `Edit check`, else both). Output: JSON with `errors`, `warnings` and `findings`, each finding having `rule` (palette's P001 to P026, or a rule id the project's checks document declares or one of its modules reports), `severity` (error or warning), `file`, `line` and `message`. The project's executable modules run only when the user has allowed them with `palette allow`, for their declaration and sources as they are now; a module not allowed is reported as not run (P024). Changes nothing. Refuses a project outside the server's roots",
         annotations(read_only_hint = true)
     )]
     async fn palette_lint(
@@ -92,7 +92,7 @@ impl PaletteServer {
     }
 
     #[tool(
-        description = "Returns where each of the thirteen document families lives in one project: its placement (`internal` or a project path) and its resolved absolute path, plus the `checker` setting and any problems in layout.rst. Input: `project`. Changes nothing. Refuses a project without _palette/layout.rst (`no_layout`).",
+        description = "Returns where each of the fourteen document families lives in one project: its placement (`internal` or a project path) and its resolved absolute path, plus the `checker` setting and any problems in layout.rst. Input: `project`. Changes nothing. Refuses a project without _palette/layout.rst (`no_layout`).",
         annotations(read_only_hint = true)
     )]
     async fn palette_layout(
@@ -112,6 +112,42 @@ impl PaletteServer {
         Parameters(p): Parameters<TemplateParams>,
     ) -> Result<CallToolResult, rmcp::ErrorData> {
         Ok(blocking(move || tools::template(p)).await)
+    }
+
+    #[tool(
+        description = "Searches a project's documents by the words of a question and returns the nodes that hold them, best first. Nodes are documents, sections, records, changeset edits, backlog items, state entries and glossary terms, built from the documents on each call (staging from the accepted changesets as they apply now). A node scores by each query word it holds in its title (weight 3), its summary (2) and its own text (1), each word weighted by how few nodes hold it; no language model or embedding is used, so ask again with other words when a result is missing. A staging node whose text equals the maintained one is not listed twice. Input: `project`, `query`, optional `kinds` (document, section, record, edit, item, entry, term), `families` (rfc, adr, changeset, staging, design, spec, principles, glossary, contributing, backlog, state, phase, deliverable), `statuses`, `limit` (default 20, at most 200). Output: JSON `results`, each with `id` (pass it to palette_related or palette_read), `kind`, `title`, `file`, `line`, `family`, `status`, `summary` (`text` and `stale`, or null) and `score`. Changes nothing.",
+        annotations(read_only_hint = true)
+    )]
+    async fn palette_search(
+        &self,
+        Parameters(p): Parameters<SearchParams>,
+    ) -> Result<CallToolResult, rmcp::ErrorData> {
+        let ctx = self.ctx.clone();
+        Ok(blocking(move || tools::search(&ctx, p)).await)
+    }
+
+    #[tool(
+        description = "Returns what bears on one node of a project's documents: the nodes its edges reach, in either direction, to the depth asked. Edge kinds: contains (a document or section holds a section, item, entry, term or edit), depends, supersedes (the note says `in part:` for a partial one), related, amends, within, changes (a record's `Changes` names a section), edits (a record owns a changeset edit), targets (an edit's target section), links (a hyperlink), cites (text names a record, item or state entry), defines (the section a glossary term's `Defined:` link names), uses (text names a glossary term), staged-from (a staging section and the maintained one). Input: `project`, `node` (a record `RFC-0001`, an item `B-1`, a state entry `D-1`, a document path, `<path>#<section path>` with parent titles joined by ` / `, a section path alone when it is unique, `term:<name>`, or an `id` palette_search returned), optional `edges` (kinds to follow; every kind when omitted), `depth` (default 1, at most 5). Output: JSON `node` and `related`, each related node with `edge`, `direction` (out or in), `from` (the node it was reached from), `depth`, an optional `note`, and its title, location and summary. Changes nothing. Refuses an unknown node (`not_found`).",
+        annotations(read_only_hint = true)
+    )]
+    async fn palette_related(
+        &self,
+        Parameters(p): Parameters<RelatedParams>,
+    ) -> Result<CallToolResult, rmcp::ErrorData> {
+        let ctx = self.ctx.clone();
+        Ok(blocking(move || tools::related(&ctx, p)).await)
+    }
+
+    #[tool(
+        description = "Reads one node's text: a document or section as maintained (the file as it stands) and as staged (with every accepted changeset applied), or both; any other node as written. Input: `project`, `node` (as for palette_related), optional `as` (maintained, staged or both; default both). Output: JSON with the node's `id`, `kind`, `title`, `file`, `line`, `summary`, then `maintained` and `staged` (null when the node does not exist in that view) and a `note` that says why one is missing or the same. Changes nothing. Refuses an unknown node (`not_found`).",
+        annotations(read_only_hint = true)
+    )]
+    async fn palette_read(
+        &self,
+        Parameters(p): Parameters<ReadParams>,
+    ) -> Result<CallToolResult, rmcp::ErrorData> {
+        let ctx = self.ctx.clone();
+        Ok(blocking(move || tools::read(&ctx, p)).await)
     }
 
     #[tool(
@@ -295,6 +331,39 @@ impl PaletteServer {
     }
 
     #[tool(
+        description = "Writes your summary of a document or section into it: `:Summary:` with the text and `:Summary-base:` with the first twelve hexadecimal digits of the SHA-256 of the text it summarizes (whitespace collapsed, summary fields left out), at the end of a document's header field list or at the start of a section's body, replacing a summary already there. palette computes no summary; read the node (palette_read) and write what it states in one to three sentences. Lint rule P026 reports a summary whose text changed since (warning) and a base without a summary (error); search and related results carry each summary with its `stale` flag. Takes a document or section of a design, specification, principles, glossary or contributing document; a record's summary is its Summary section, and staging is generated. Input: `project`, `node` (a document path or `<path>#<section path>`), `summary`, optional `dry_run`. Runs as one transaction like every write tool: takes the project lock, changes only the summary lines, keeps line endings, regenerates the staging it affects, lints the result and fails with `invariant_violation` on an error in a file it changes. Returns JSON with the unified diff and the file list. Refuses an unknown node (`not_found`) and a node that takes no summary (`invalid_params`).",
+        annotations(read_only_hint = false, destructive_hint = false)
+    )]
+    async fn palette_summarize(
+        &self,
+        Parameters(p): Parameters<SummarizeParams>,
+    ) -> Result<CallToolResult, rmcp::ErrorData> {
+        let ctx = self.ctx.clone();
+        Ok(blocking(move || ops::summarize::summarize(&ctx, p).map(|r| r.to_json())).await)
+    }
+
+    #[tool(
+        description = "Adds or corrects the SPDX license header of every document that should carry it: the first line `.. SPDX-License-Identifier: <expression>` and a blank line after it, with the expression of the checks document's `License` section, in every document of its `Families` (every family placed at a project path by default; never an internal family; staging and indexes are generated and follow their sources and the `Indexes` setting). Lint rule P025 reports a document without it. Input: `project`, `fix` (true to write; without it nothing is written and the diff says what would change), optional `dry_run`. Works on a checkout without _palette/, finding the families from the documents. Changes only the header lines, as one transaction: takes the project lock when _palette/ exists, keeps line endings, lints the result and fails with `invariant_violation` on an error in a file it changes. Returns JSON with the unified diff and the file list. Refuses a project whose checks document sets no license (`invalid_params`).",
+        annotations(read_only_hint = false, destructive_hint = false)
+    )]
+    async fn palette_spdx(
+        &self,
+        Parameters(p): Parameters<SpdxParams>,
+    ) -> Result<CallToolResult, rmcp::ErrorData> {
+        let ctx = self.ctx.clone();
+        Ok(blocking(move || {
+            ops::spdx::spdx(
+                &ctx,
+                &p.project,
+                p.fix.unwrap_or(false),
+                p.dry_run.unwrap_or(false),
+            )
+            .map(|r| r.to_json())
+        })
+        .await)
+    }
+
+    #[tool(
         description = "Regenerates every record and changeset index and every staging document that is missing or differs from what the server would generate, and deletes staging documents no accepted changeset produces, exactly as `palette generate` does on the command line; use it after a hand edit left generated files stale. Input: `project`, `dry_run`. Without _palette/layout.rst the families are found from the documents themselves, as the command line does. With nothing to regenerate it returns an empty file list and the message `nothing to generate`. Runs as one transaction: takes the per-project lock when _palette/ exists (waits at most 10 seconds, else fails with `locked`); lints the files it touched and fails with `invariant_violation`, changing nothing, if the result would contain a lint error; then writes every changed file through a temporary sibling and a rename, and restores every file if any step fails (`conflict` if a file changed after it was read). With dry_run true it returns the same diff and writes nothing. Returns JSON with the unified diff of every file it changed (or would change) and the file list. Refuses a project outside the server's project root and extra roots (`outside_roots`) and any path that contains `..` or a symbolic link.",
         annotations(read_only_hint = false, destructive_hint = false)
     )]
@@ -311,7 +380,7 @@ impl ServerHandler for PaletteServer {
     fn get_info(&self) -> ServerInfo {
         ServerInfo::new(ServerCapabilities::builder().enable_tools().build()).with_instructions(
             "Reads, checks and writes the palette documents of one project. Every tool takes `project`, the absolute path of the project folder (the write tools other than palette_generate, and palette_status, need its _palette/layout.rst; palette_lint and palette_generate also work on a checkout without _palette/, finding the families from the documents themselves); it must lie inside the server's project root or an extra root (PALETTE_EXTRA_ROOTS). \
-             Read tools (palette_lint, palette_status, palette_layout, palette_template) change nothing and are safe to pre-approve. Write tools change several files as one transaction: all files change or none, only the lines the operation concerns are touched, line endings are kept, and the result is linted first; use dry_run to see the diff. \
+             Read tools (palette_lint, palette_status, palette_layout, palette_template, palette_search, palette_related, palette_read) change nothing and are safe to pre-approve; a project's executable modules, which the lint and every write tool's lint gate run, run only with the user's consent (`palette allow` on the command line), never on a tool's request; search, related and read find what bears on a question across records, changesets, staging and the maintained documents. Summaries are yours to write (palette_summarize); palette computes none. Write tools change several files as one transaction: all files change or none, only the lines the operation concerns are touched, line endings are kept, and the result is linted first; use dry_run to see the diff. \
              The server owns identifiers, item status, links, sections, budgets, record relations, changesets, staging and indexes; you supply the prose through typed fields. Only this server writes the Implementation, Verification, Implementers and Revised fields, the generated indexes and the staging documents. Hand edits to other text are allowed; the next palette_lint reports what drifted. \
              Errors carry a stable `error.code`: invalid_params, no_project_root, outside_roots, no_layout, already_initialized, not_found, parse_error, locked, invariant_violation, conflict, io_error. A document under a project path never links into _palette/, and only the user's approval authorizes execution, wherever a document lives.",
         )

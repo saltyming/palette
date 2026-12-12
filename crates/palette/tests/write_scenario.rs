@@ -7,14 +7,10 @@ mod common;
 use std::collections::BTreeSet;
 
 use common::*;
-use palette_server::ops::{self, WriteResult, backlog, init, records, state};
+use palette::ops::{self, WriteResult, backlog, init, records, state};
 use serde_json::json;
 
-fn step(
-    p: &Proj,
-    label: &str,
-    f: impl FnOnce(&palette_server::ops::Ctx) -> ToolResult,
-) -> WriteResult {
+fn step(p: &Proj, label: &str, f: impl FnOnce(&palette::ops::Ctx) -> ToolResult) -> WriteResult {
     let before = p.snapshot();
     let res = f(&p.ctx).unwrap_or_else(|e| panic!("{label}: {e}"));
     let after = p.snapshot();

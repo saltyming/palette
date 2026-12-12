@@ -78,7 +78,15 @@ pub struct Edit {
     pub heading: usize,
     /// Exclusive end of the edit (start of the next edit or document heading).
     pub end: usize,
+    /// The `:Base:` the edit recorded: the digest prefix of its target section as the
+    /// edit saw it when it was written.
+    pub base: Option<String>,
+    /// First line of the edit's body text, after the `:Base:` field when it has one.
+    pub body_start: usize,
 }
+
+/// The field an edit records its base in.
+pub const BASE_FIELD: &str = "Base";
 
 impl Edit {
     /// Identity of an edit inside a changeset: `(kind, target)`.
@@ -180,12 +188,17 @@ impl Changeset {
                 match edit_re.captures(&h.title) {
                     Some(c) => {
                         if let Some(kind) = EditKind::parse(&c[1]) {
+                            let base = crate::graph::leading_fields(doc, ci)
+                                .into_iter()
+                                .find(|f| f.name == BASE_FIELD);
                             edits.push(Edit {
                                 kind,
                                 target: c[2].trim().to_string(),
                                 line: h.line,
                                 heading: ci,
                                 end: h.end,
+                                body_start: base.as_ref().map_or(h.body_start, |f| f.end),
+                                base: base.map(|f| f.value.trim().to_string()),
                             });
                         }
                     }
@@ -223,7 +236,7 @@ fn converted_body(cs: &Doc, edit: &Edit, first_level: usize) -> Result<Vec<Strin
             heading_at.insert(sub.start, i);
         }
     }
-    let mut l = h.body_start;
+    let mut l = edit.body_start;
     while l < edit.end {
         if let Some(&hi) = heading_at.get(&l) {
             let sub = &cs.headings[hi];
@@ -708,10 +721,14 @@ pub fn edit_range(doc: &Doc, edit: &Edit) -> (usize, usize) {
     (doc.headings[edit.heading].start, edit.end)
 }
 
-/// Text lines of an edit heading and body for a new edit.
-pub fn edit_lines(kind: EditKind, target: &str, body: &str) -> Vec<String> {
+/// Text lines of an edit heading and body for a new edit, with its `:Base:` when given.
+pub fn edit_lines(kind: EditKind, target: &str, body: &str, base: Option<&str>) -> Vec<String> {
     let title = format!("{}: {}", kind.verb(), target);
     let mut out = vec![title.clone(), underline(3, &title)];
+    if let Some(b) = base {
+        out.push(String::new());
+        out.push(format!(":{BASE_FIELD}: {b}"));
+    }
     let body_lines: Vec<&str> = body.lines().collect();
     let mut start = 0;
     let mut end = body_lines.len();
@@ -737,6 +754,62 @@ pub fn is_heading_line(doc: &Doc, i: usize) -> bool {
     matches!(doc.kinds[i], Kind::Title | Kind::Adornment)
 }
 
+/// Whether an edit of `kind` records a base: the edits that remove text of their
+/// target.
+pub fn records_base(kind: EditKind) -> bool {
+    matches!(
+        kind,
+        EditKind::Replace | EditKind::ReplaceBody | EditKind::Delete
+    )
+}
+
+/// The document an edit sees: `base` (its maintained text with the record's
+/// dependency closure applied) with the record's edits before it, `edits[..upto]` of
+/// the same document, applied in order. An earlier edit that does not apply is
+/// skipped, as staging skips it.
+pub fn source_before(
+    cs: &Doc,
+    edits: &[Edit],
+    upto: usize,
+    base: Option<Source>,
+) -> Option<Source> {
+    let mut src = base;
+    for e in &edits[..upto.min(edits.len())] {
+        match (e.kind, src.as_mut()) {
+            (EditKind::Create, None) => src = create_document(cs, e).ok(),
+            (EditKind::Create, Some(_)) | (_, None) => {}
+            (_, Some(s)) => {
+                let _ = apply_edit(s, cs, e);
+            }
+        }
+    }
+    src
+}
+
+/// The section `target` names in `src`: the parsed document and the heading index.
+pub fn target_section(src: &Source, target: &str) -> Option<(Doc, usize)> {
+    let doc = Doc::parse(src.clone());
+    let idx = resolve_section(&doc, target).ok()?;
+    Some((doc, idx))
+}
+
+/// The base an edit of `target` records when it sees `src`: the first digits of the
+/// section's digest.
+pub fn base_in(src: &Source, target: &str) -> Option<String> {
+    let (doc, idx) = target_section(src, target)?;
+    Some(crate::graph::base_of(&crate::graph::section_digest(
+        &doc, idx,
+    )))
+}
+
+/// The lines of an edit's body text as the target document will read them, joined.
+pub fn body_text(cs: &Doc, edit: &Edit) -> String {
+    (edit.body_start..edit.end.min(cs.src.len()))
+        .map(|i| cs.src.text(i))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -759,6 +832,8 @@ mod tests {
             line: doc.headings[h].line,
             heading: h,
             end: doc.headings[h].end,
+            base: None,
+            body_start: doc.headings[h].body_start,
         };
         (doc, e)
     }

@@ -50,6 +50,8 @@ pub enum Role {
     Glossary,
     /// The contributing document.
     Contributing,
+    /// The checks document.
+    Checks,
     /// A generated staging document: any `.rst` under the staging folder, with the
     /// family whose document it mirrors (`None` for the mirror of a document outside
     /// every family, or a file at no mirror path).
@@ -74,6 +76,7 @@ impl Role {
             Role::Principles => "principles",
             Role::Glossary => "glossary",
             Role::Contributing => "contributing",
+            Role::Checks => "checks",
             Role::Changeset | Role::Staging(_) | Role::Index(_) => return None,
         })
     }
@@ -94,7 +97,29 @@ impl Role {
             Family::Principles => Role::Principles,
             Family::Glossary => Role::Glossary,
             Family::Contributing => Role::Contributing,
+            Family::Checks => Role::Checks,
         }
+    }
+
+    /// The family whose document this is; `None` for the layout and an index.
+    pub fn family(self) -> Option<Family> {
+        Some(match self {
+            Role::Backlog => Family::Backlog,
+            Role::State => Family::State,
+            Role::Phase(_) => Family::Phase,
+            Role::Deliverable(_) => Family::Deliverable,
+            Role::Rfc => Family::Rfc,
+            Role::Adr => Family::Adr,
+            Role::Changeset => Family::Changeset,
+            Role::Design => Family::Design,
+            Role::Spec => Family::Spec,
+            Role::Principles => Family::Principles,
+            Role::Glossary => Family::Glossary,
+            Role::Contributing => Family::Contributing,
+            Role::Checks => Family::Checks,
+            Role::Staging(_) => Family::Staging,
+            Role::Layout | Role::Index(_) => return None,
+        })
     }
 
     /// Whether the document is a work document (backlog, phase, deliverable, state).
@@ -409,6 +434,7 @@ impl Snapshot {
             (Family::Principles, Role::Principles),
             (Family::Glossary, Role::Glossary),
             (Family::Contributing, Role::Contributing),
+            (Family::Checks, Role::Checks),
         ] {
             let p = self.loc.file_of(fam);
             self.add(src, p, role)?;
@@ -493,6 +519,7 @@ fn role_label(role: Role) -> &'static str {
         Role::Principles => "the principles document",
         Role::Glossary => "the glossary",
         Role::Contributing => "the contributing document",
+        Role::Checks => "the checks document",
     }
 }
 

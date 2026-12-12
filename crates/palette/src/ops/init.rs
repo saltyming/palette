@@ -45,7 +45,12 @@ pub fn layout_source(
     lines.extend(edit::heading_lines(2, &section));
     lines.push(String::new());
     for fam in Family::ALL {
-        let p = placements.get(&fam).cloned().unwrap_or(Placement::Internal);
+        // The checks document has a default path; its line is written only when given.
+        let p = match placements.get(&fam) {
+            Some(p) => p.clone(),
+            None if fam == Family::Checks => continue,
+            None => Placement::Internal,
+        };
         lines.push(format!(":{}: {}", fam.key(), p.text()));
     }
     lines.push(format!(":checker: {checker}"));
@@ -175,6 +180,7 @@ fn family_of(role: Role) -> Option<Family> {
         Role::Principles => Family::Principles,
         Role::Glossary => Family::Glossary,
         Role::Contributing => Family::Contributing,
+        Role::Checks => Family::Checks,
         Role::Staging(_) => Family::Staging,
         Role::Layout | Role::Index(_) => return None,
     })
@@ -202,6 +208,12 @@ pub fn layout_set(ctx: &Ctx, p: LayoutSetParams) -> Res<WriteResult> {
     })?;
     let value = p.placement.trim().to_string();
     let placement = if value == "internal" {
+        if fam == Family::Checks {
+            return Err(PalError::invalid(format!(
+                "`checks` is committed with the project; place it at a project path such as `{}`",
+                Family::CHECKS_DEFAULT
+            )));
+        }
         Placement::Internal
     } else {
         Placement::Path(normalize_path(&value, fam).map_err(PalError::invalid)?)
@@ -288,7 +300,8 @@ fn move_family(s: &mut Session<'_, '_>, fam: Family, placement: Placement) -> Re
             | Family::State
             | Family::Principles
             | Family::Glossary
-            | Family::Contributing => Some(new_loc.file_of(fam)),
+            | Family::Contributing
+            | Family::Checks => Some(new_loc.file_of(fam)),
             Family::Phase => re_root(&f.path, &old_loc.phase_root(), &new_loc.phase_root()),
             Family::Deliverable => re_root(
                 &f.path,

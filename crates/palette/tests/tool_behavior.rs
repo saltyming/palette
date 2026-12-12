@@ -4,9 +4,9 @@
 mod common;
 
 use common::*;
-use palette_server::errors::ErrCode;
-use palette_server::ops::{backlog, init, records, state};
-use palette_server::tools;
+use palette::errors::ErrCode;
+use palette::ops::{backlog, init, records, state};
+use palette::tools;
 use serde_json::{Value, json};
 
 // ── init ────────────────────────────────────────────────────────────────

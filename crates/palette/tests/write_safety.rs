@@ -8,10 +8,10 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use common::*;
-use palette_server::errors::ErrCode;
-use palette_server::ops::{Ctx, backlog, init, records, state};
-use palette_server::project::Roots;
-use palette_server::vfs::ProjectLock;
+use palette::errors::ErrCode;
+use palette::ops::{Ctx, backlog, init, records, state};
+use palette::project::Roots;
+use palette::vfs::ProjectLock;
 use serde_json::json;
 
 struct Case {
@@ -905,11 +905,11 @@ fn generate_fails_partway_without_leaving_a_partial_result() {
             Ok(())
         }
     }));
-    let err = palette_server::ops::generate(&p.ctx, &p.arg()).expect_err("failure");
+    let err = palette::ops::generate(&p.ctx, &p.arg()).expect_err("failure");
     assert_eq!(err.code, ErrCode::IoError);
     assert_eq!(p.snapshot(), before);
     p.ctx.commit_hook = None;
-    let ok = palette_server::ops::generate(&p.ctx, &p.arg()).expect("generate");
+    let ok = palette::ops::generate(&p.ctx, &p.arg()).expect("generate");
     assert_eq!(ok.files.len(), 3);
     assert!(p.errors().is_empty());
 }

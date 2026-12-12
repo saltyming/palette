@@ -7,6 +7,8 @@ spec/thing.rst
 Replace: Contract
 ~~~~~~~~~~~~~~~~~
 
+:Base: d7711b77e479
+
 Contract
 ^^^^^^^^
 

@@ -8,11 +8,19 @@ Scope and authority
 -------------------
 
 The palette server is an MCP server (stdio) and a command-line checker built
-from the slate crate ``shared/mcp-servers/palette`` as the binary ``palette``.
-It reads, checks and writes the palette documents of one project at a time.
-The document templates in ``shared/workflows/palette/templates/`` are
-authoritative for document structure; the server embeds them at build time and
-derives its structural checks from them.
+from this repository's two crates: the library ``palette``
+(``crates/palette``), which holds every read, lint and write and depends on no
+MCP, asynchronous runtime or JSON-schema crate, so a project's own build can
+link it; and ``palette-server`` (``crates/palette-server``), which builds the
+binary ``palette`` and calls the library for every read, lint and write it
+performs. The library's tool input types derive their JSON schema only under
+its ``schema`` feature, which the server enables. The server reads, checks and
+writes the palette documents of one project at a time. The document templates
+in ``templates/`` are authoritative for document structure; the library embeds
+them at build time and derives its structural checks from them. A project adds
+rules of its own in its checks document: declarative rules the library applies,
+and executable modules it runs only with the user's consent; both apply alike
+in the server's lint, in every write tool's lint gate and in ``palette check``.
 
 Definitions and model
 ---------------------
@@ -78,6 +86,38 @@ where its documents were found; a family found in two places keeps the first
 and reports the second (P012); a family with no documents is internal. This is
 how a checkout without ``_palette/`` is checked.
 
+The checks document
+^^^^^^^^^^^^^^^^^^^
+
+A fourteenth family, ``checks``, is one document, ``Checks — <Project>``, that
+declares a project's own rules. It is committed with the project:
+``layout.rst`` may place it at a project path, and without a ``checks`` line it
+is ``docs/checks.rst``; ``internal`` is refused (P012) and a missing line is
+not reported. Without a layout it is found by its title like any family, and is
+``docs/checks.rst`` when no document has the title. It is no changeset target.
+A project without the document declares nothing.
+
+Its sections, in order:
+
+- ``Settings``: ``:Edit check:``, the mode rule P021 runs in, optional;
+- ``Rules``: one subsection per declarative rule, titled by its id and name.
+  Its fields are ``Severity`` (``error`` or ``warning``), ``Families`` (the
+  family keys it reads), ``Forbid`` (a regular expression no prose line of
+  those documents may match) or ``Require`` (a header field every such document
+  carries, with ``Values`` optionally listing the values it may take), never
+  both, and ``Message``. An id is letters, digits and ``-``, starting with a
+  letter other than ``P``, which palette's own rules keep;
+- ``Modules``: one subsection per executable module, titled by its name. Its
+  fields are ``Program`` (a project-relative path), ``Source`` (the
+  project-relative files and folders the program is built from, or the program
+  itself when it is a committed script), ``Rules`` (the ids, or prefixes of the
+  ids, the module may report: a reported id is allowed when it starts with an
+  entry), ``Timeout`` (seconds, 1 to 600, default 30) and ``Missing`` (what to
+  tell the user when the program is not there), both optional.
+
+A section with nothing in it states ``None.``. A list field takes entries
+separated by ``;`` or ``,``.
+
 Templates as schema
 ~~~~~~~~~~~~~~~~~~~
 
@@ -86,12 +126,12 @@ For each family the server reads its template and derives:
 - the title pattern: literal text, with ``<NNNN>`` a four-digit number and any
   other ``<...>`` free text;
 - the required header fields, in order, and each field's allowed values: a
-  value written ``a | b | c`` allows exactly those tokens; ``<...>`` allows free
-  text; a value followed by `` — <...>`` requires the token and then free text;
-  a field whose value may repeat (``Depends``, ``Supersedes``, ``Related``,
-  ``Changes``, ``Revised``, and ``Amends`` where present) takes entries
-  separated by ``;`` or continuation lines, and ``<x>; <x>`` in a template
-  means one or more;
+  value written ``a | b | c`` allows exactly those tokens; ``<...>`` allows
+  free text; a value followed by `` — <...>`` requires the token and then free
+  text; a field whose value may repeat (``Depends``, ``Supersedes``,
+  ``Related``, ``Changes``, ``Revised``, and ``Amends`` where present) takes
+  entries separated by ``;`` or continuation lines, and ``<x>; <x>`` in a
+  template means one or more;
 - when every alternative before `` — <...>`` is a plain token, the suffix
   belongs to each of them; when an alternative carries a placeholder, a suffix
   belongs to that alternative alone and a plain token such as ``none`` stands
@@ -103,6 +143,12 @@ For each family the server reads its template and derives:
   fields of that shape;
 - the required sections at the second level, in order. A document may add
   subsections under them; a required section with no content states ``None.``
+
+A field a template shows may be optional for its family: absent, or in its
+place with its allowed values. The optional fields are the contributing
+document's ``Acceptance`` and the checks document's ``Edit check``, ``Forbid``,
+``Require``, ``Values``, ``Timeout``, ``Missing``, ``Expression``, ``Families``
+and ``Indexes``.
 
 Records and relations
 ~~~~~~~~~~~~~~~~~~~~~
@@ -195,6 +241,111 @@ staging and after promotion. Such a link may point at a document or a section
 that the same record's edits, or the changesets of the record's ``Depends``
 closure, create. Text outside an edit body is read from the changeset file's
 own location.
+
+Edit bases
+^^^^^^^^^^
+
+An edit that removes text of its target, ``Replace:``, ``Replace body:`` or
+``Delete:``, records the target as it saw it when it was written: a ``:Base:``
+field, alone, before the edit's text, holding the first twelve hexadecimal
+digits of the target section's digest. An edit sees its target with the
+record's dependency closure applied, then the record's own earlier edits of the
+same document applied in order, as staging applies them. The field is part of
+the edit, not of its text: staging and promotion leave it out.
+``palette_changeset_edit`` writes it whenever it writes such an edit, anew on
+each rewrite; an edit written before bases existed has none, and is checked by
+the sentences it drops (P021).
+
+License headers
+^^^^^^^^^^^^^^^
+
+The checks document's ``License`` section sets the header a project's documents
+carry: ``:Expression:``, an SPDX license expression (license identifiers with
+an optional trailing ``+``, ``LicenseRef-`` and ``DocumentRef-...:LicenseRef-``
+references, ``WITH`` an exception, ``AND``, ``OR`` and parentheses, the
+operators in upper case); ``:Families:``, the families whose documents carry
+it, every family placed at a project path when absent; and ``:Indexes:``,
+``yes`` or ``no`` (the default). Without ``Expression`` no header is written or
+checked. The header is the first line,
+``.. SPDX-License-Identifier: <expression>``, followed by a blank line. An
+internal family never carries it.
+
+A document a write tool creates in a family that carries the header starts with
+it: a record, a changeset, a document a ``Create:`` edit makes when it is
+promoted, a phase or deliverable placed at a project path. Every other write
+changes only the lines it concerns, so a header stays as it is. A staging
+document carries the header of the document it mirrors, and one an accepted
+``Create:`` edit makes carries the header its document will start with once
+promoted; an index carries it only with ``:Indexes: yes``.
+
+Graph and summaries
+~~~~~~~~~~~~~~~~~~~
+
+The library builds a graph of a project's documents on each call, from the same
+snapshot the lint reads, so inside a write tool it is the graph of the would-be
+result; nothing is kept between calls. Each node has an identifier that is
+stable while its source text keeps it:
+
+- a document, by its project-relative path; a record, by its identifier
+  (``RFC-0001``), standing for its file;
+- a section, by its document's path, ``#`` and its heading path: the titles
+  below the document title, outermost first, each separated by a slash with a
+  space on either side (``docs/spec/x.rst#Contract / Lint rules``);
+- a changeset edit, by its record, verb, document and target
+  (``RFC-0002 Replace: spec/x.rst#Contract``, or
+  ``RFC-0002 Create: spec/y.rst``);
+- a backlog item (``B-1``) and a state entry (``D-1``, ``Q-1``, ``X-1``), by
+  their identifiers;
+- a glossary term, by ``term:`` and its term line without literal markup.
+
+Indexes and the layout are not nodes. Staging nodes come from the staging plan,
+every accepted changeset applied as it resolves now, at the mirror paths, not
+from the staging files on disk; a document outside every family that an
+accepted changeset edits is a node too. Two sections with one heading path in
+one document are told apart by ``@`` and the line of the second.
+
+Edges:
+
+- ``contains``: a document or section holds a section; a document holds an
+  item, entry or edit; a section holds a term;
+- ``depends``, ``supersedes`` (noted ``in part:`` and the part for a partial
+  entry), ``related``, ``amends`` and ``within``: a record's header entries;
+  ``depends`` also from a backlog item's ``Depends``;
+- ``changes``: a record to each section its ``Changes`` names, found in the
+  maintained document, else in staging, else the document itself with the
+  section's name as the note; ``within`` likewise for an ADR's documents;
+- ``edits``: a record to each edit of its changeset;
+- ``targets``: an edit to its target section, maintained first, or for
+  ``Create:`` the staged document;
+- ``links``: a hyperlink, from the node whose lines hold it to the section its
+  anchor names, else the document; a link in an edit body is read from the
+  edit's target document;
+- ``cites``: a node's own text names a record, item or state entry by its
+  identifier;
+- ``defines``: the section a term's ``Defined:`` link names, to the term;
+- ``uses``: a node's own text holds a term's name as whole words,
+  case-insensitively, where a term line that has literals names each literal
+  and any other term line names itself;
+- ``staged-from``: a staging document or section to the maintained one with the
+  same document and heading path.
+
+A node's own text is its body before its first subsection without its summary
+fields (a section), its body between the title and the first section (a
+document), its ``Description`` (a record), its body after its fields (an item),
+its lines (an entry or an edit) or its definition (a term).
+
+A section's digest is the SHA-256, in hexadecimal, of its lines from its
+heading to the end of its last subsection, with every summary field among them
+left out and every run of whitespace read as one space; a document's digest is
+the same over the whole document. Every comparison the library makes of a
+section's text uses this digest.
+
+A summary is two fields: ``:Summary:`` with the text, then ``:Summary-base:``
+with the first twelve hexadecimal digits of the digest of what it summarizes
+when it was written. A section's summary opens its body; a document's follows
+its header fields. A record's summary is its ``Summary`` section, with no base.
+The library writes a summary only through ``palette_summarize``, with text the
+caller gives; it computes none and uses no language model or embedding.
 
 Contract
 --------
@@ -342,6 +493,136 @@ line and a message.
   cell's content is scanned like the rest of the document, on its own;
   code-block content is not checked.
 
+Summary rules
+^^^^^^^^^^^^^
+
+``P026`` Summaries
+  In every document but a record, a changeset, an index, the layout and
+  staging: a ``:Summary-base:`` that differs from the first twelve digits of
+  the current digest of what its summary summarizes, naming the document or
+  section (warning); a ``:Summary:`` without ``:Summary-base:`` (warning); a
+  ``:Summary-base:`` without ``:Summary:`` (error).
+
+Staging rules
+^^^^^^^^^^^^^
+
+Staging is the whole contract only when the maintained documents state what is
+implemented, every unimplemented accepted edit is in a changeset, and every
+edit still fits the section it replaces. These rules report each way it falls
+short.
+
+``P018`` Unimplemented markers
+  ``not yet implemented``, in any case and across one line break, outside
+  inline literals, in the prose of a design, specification, principles,
+  glossary or contributing document (warning), or in the text of a changeset
+  edit (error).
+
+``P019`` Missing changeset (warning)
+  An accepted record whose ``Implementation`` is ``not-started``,
+  ``in-progress`` or ``partial``, whose ``Changes`` names a document a
+  changeset may edit, and which has no changeset.
+
+``P020`` Changesets that never apply (warning)
+  A changeset whose record is ``Withdrawn``, ``Rejected`` or ``Superseded``.
+
+``P021`` Edit check (warning)
+  A ``Replace:``, ``Replace body:`` or ``Delete:`` edit of a draft, proposed or
+  accepted record that the mode in force reports, naming the sentences of its
+  current target the edit does not keep. A sentence is a run of prose ending in
+  ``.``, ``!`` or ``?`` before a space or the end of its paragraph or list
+  item; headings, literal blocks, explicit markup and summary fields hold none.
+  A sentence is kept when the edit's text, whitespace collapsed, contains it.
+  The target is the section as the edit sees it (see Edit bases);
+  ``Replace body:`` compares the heading and the body before the first
+  subsection, the others the whole section.
+
+Edit check modes
+""""""""""""""""
+
+``base`` reports an edit whose recorded base differs from the first twelve
+digits of its target's digest now; ``sentences`` reports a ``Replace:`` or
+``Replace body:`` edit that drops a sentence of its target, whatever its base;
+``both`` applies ``base`` to edits that recorded a base and ``sentences`` to
+the rest, so an edit written before bases existed is checked too; ``off``
+reports nothing. The mode is the lint tool's ``edit_check`` input or
+``palette check --edit-check`` when given, else the checks document's
+``:Edit check:``, else ``both``.
+
+Project rules
+^^^^^^^^^^^^^
+
+A project's declarative rules and executable modules apply the same way in the
+lint tool, in every write tool's lint gate, which refuses an error in a file
+the write changes, and in ``palette check``. A declarative rule's finding
+carries its id and severity; a ``Forbid`` rule reports each prose line that
+matches, at that line, with the match; a ``Require`` rule reports a document of
+its families without the field at its title, and a value outside ``Values`` at
+the field.
+
+A module runs as its ``Program``, with the single argument
+``palette-module-1``, in the project folder, with an environment of ``PATH``
+and ``HOME`` only, and on Windows ``SystemRoot``, which a process needs to
+start. Its standard input is one JSON object: ``protocol``, ``palette`` (the
+version), ``root``, ``graph`` (every node with its ``id``, ``kind``, ``title``,
+``file``, ``line``, ``end``, ``family``, ``status``, ``digest`` and
+``summary``, and every edge with ``from``, ``to``, ``kind`` and ``note``),
+``documents`` (the ``path`` and ``text`` of every document the snapshot holds
+differently from the disk, which inside a write tool are the documents the
+write changes) and ``paths`` (the paths being checked; empty for all). It may
+read any other document from the disk, where it is the same. It writes one JSON
+object, ``{"findings": [...]}``, each with ``rule``, ``severity``, ``file``,
+``line`` and ``message``, and exits 0; its findings join palette's.
+
+A module runs only when the consent file holds an entry for the canonical
+project root and the module's name with the digest of its declaration (its
+subsection, as sections are digested) and the SHA-256 of the files under its
+``Source`` paths, as they are now: each file in sorted project-relative path
+order, as its path, a zero byte, its length as eight little-endian bytes and
+its bytes, a symbolic link read as its target, and a path that does not exist
+as its absence. A program built from its sources is not hashed, so rebuilding
+it keeps the consent. The consent file is ``$XDG_CONFIG_HOME/palette/consent``,
+else ``~/.config/palette/consent``, on Linux and macOS, and
+``%APPDATA%\palette\consent`` on Windows, outside every repository. Only the
+user's ``palette allow`` and ``palette revoke`` write it; no tool grants,
+changes or reports consent. ``palette check --run-modules`` runs every module
+without an entry.
+
+``P022`` Project rules (error)
+  In the checks document: a rule id that does not start with a letter, holds a
+  character other than letters, digits and ``-``, begins with ``P``, or is
+  declared twice; a pattern that does not compile; a family that does not
+  exist, or none; a rule with both or neither of ``Forbid`` and ``Require``, or
+  ``Values`` without ``Require``; a module declared twice, whose ``Program`` or
+  a ``Source`` entry is not project-relative, which declares no rule id or one
+  beginning with ``P``, or whose ``Timeout`` is not 1 to 600 seconds; an
+  unknown ``Edit check`` mode.
+
+``P023`` Module failure (error)
+  At a module's declaration: it did not start, exited nonzero (with the end of
+  its standard error), ran past its timeout and was stopped, or wrote output
+  that is not one JSON object with a ``findings`` array; or one of its findings
+  lacks a field or reports a rule id the module does not declare. Its findings
+  that follow the protocol are still reported.
+
+``P024`` Module not run (warning)
+  At a module's declaration: the user has not allowed it, or its declaration or
+  sources changed since, saying how to allow it; or its program is missing,
+  with its ``Missing`` text.
+
+License rule
+^^^^^^^^^^^^
+
+``P025`` License header (error)
+  A document of a family that carries the license header, other than an index
+  or a staging document, whose first line is not the header with the configured
+  expression followed by a blank line: missing, or naming another expression,
+  reported at line 1.
+
+P022 also reports, in the ``License`` section, an expression that does not
+parse as an SPDX license expression, a family that does not exist, ``Indexes``
+other than ``yes`` or ``no``, and ``Families`` or ``Indexes`` without
+``Expression``; no header is then asked for.
+
 Read tools
 ~~~~~~~~~~
 
@@ -352,20 +633,52 @@ Read tools change nothing and carry the MCP read-only annotation.
   Input: ``project``; optional ``paths``. Output: the findings, errors first.
 
 ``palette_status``
-  Input: ``project``; optional ``record``. Without ``record``: every phase
-  with its status, item counts by status, open questions, discrepancies,
-  decisions not yet graduated, lint error count. With ``record``: its header,
-  incoming links, dependency closure, what supersedes it (with the part when
-  the supersession is partial), what amends it, its pending changeset edits
-  and the staging documents they affect. The output stays under 4,000
-  characters and says what it omitted.
+  Input: ``project``; optional ``record``. Without ``record``: every phase with
+  its status, item counts by status, open questions, discrepancies, decisions
+  not yet graduated, lint error count. With ``record``: its header, incoming
+  links, dependency closure, what supersedes it (with the part when the
+  supersession is partial), what amends it, its pending changeset edits and the
+  staging documents they affect. The output stays under 4,000 characters and
+  says what it omitted.
 
 ``palette_layout``
-  Input: ``project``. Output: every family with its resolved absolute path
-  and the settings.
+  Input: ``project``. Output: every family with its resolved absolute path and
+  the settings.
 
 ``palette_template``
   Input: ``family``. Output: the template text.
+
+``palette_search``
+  Input: ``project``, ``query``; optional ``kinds`` (``document``, ``section``,
+  ``record``, ``edit``, ``item``, ``entry``, ``term``), ``families``,
+  ``statuses`` and ``limit`` (default 20, at most 200). Output: the nodes that
+  hold the query's words, best first, each with its identifier, kind, title,
+  file, line, family, status, summary with its stale flag, and score. A word is
+  a run of letters, digits and ``_``, lowercased. For each word of the query a
+  node holds, its score gains the natural logarithm of one plus the number of
+  nodes over the number of nodes that hold the word, times three when the title
+  holds it, two when the summary does and one when the node's own text does. A
+  staging node whose digest equals that of the maintained node it comes from is
+  not listed. An unknown kind or family, an empty query and a limit out of
+  range are ``invalid_params``.
+
+``palette_related``
+  Input: ``project``, ``node``; optional ``edges`` (the kinds to follow; every
+  kind by default) and ``depth`` (default 1, at most 5). ``node`` is an
+  identifier, or a heading path alone when exactly one section has it. Output:
+  the node, and every node its edges reach in either direction within the
+  depth, each once, with the edge's kind and direction, the node it was reached
+  from, its depth and the edge's note. An unknown node is ``not_found``.
+
+``palette_read``
+  Input: ``project``, ``node``; optional ``as`` (``maintained``, ``staged`` or
+  ``both``, the default). Output: the node with its text as maintained and as
+  staged. A maintained document or section reads in staging as the staging node
+  that comes from it; when its document has a mirror and it has none, it has no
+  staged text, since an accepted edit deletes or renames it; when its document
+  has no mirror, both texts are the same. A staging node that comes from no
+  maintained node has no maintained text, since an accepted edit creates it.
+  Any other node reads as written, with no staged text.
 
 Write tools
 ~~~~~~~~~~~
@@ -502,13 +815,69 @@ Tools:
   diff; with nothing to regenerate it returns an empty file list and says
   ``nothing to generate``.
 
+Summaries
+^^^^^^^^^
+
+``palette_summarize``
+  Writes the caller's summary of a document, or of a section, of a design,
+  specification, principles, glossary or contributing document. Input:
+  ``project``, ``node``, ``summary``, optional ``dry_run``. It writes
+  ``:Summary:`` with the text, its whitespace collapsed and wrapped as a field
+  at 79 columns, and ``:Summary-base:`` with the first twelve digits of the
+  node's current digest. A section's fields open its body after a blank line; a
+  document's follow its last header field. A summary already there is replaced
+  in place. A record, a section of a record, a staging node, an item, an entry,
+  a term and an edit are refused with ``invalid_params``, as is an empty
+  summary; an unknown node is ``not_found``.
+
+Edit bases in the write tools
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+``palette_changeset_edit`` writes a ``:Base:`` under every ``Replace:``,
+``Replace body:`` and ``Delete:`` edit it adds or rewrites, from the target as
+the edit sees it; it writes none when the target does not resolve, which the
+lint gate then refuses (P007). ``palette_changeset_promote`` compares each
+promoted edit's base with its target in the maintained document, with the
+record's earlier promoted edits applied, and refuses with
+``invariant_violation``, changing nothing, when they differ: the target changed
+after the edit was written, and merging it would undo that change. Every write
+tool's lint gate runs the modules the consent file allows.
+
+License headers in the write tools
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+``palette_spdx``
+  Input: ``project``, ``fix``, optional ``dry_run``. With ``fix``, it inserts
+  the license header into every document of a family that carries it and lacks
+  it, and replaces an SPDX comment with another expression on a first line,
+  changing only those lines, as one transaction behind the lint gate; staging
+  regenerated from those documents follows. Without ``fix`` it writes nothing
+  and returns the diff it would write, without the lint gate, so an error
+  already in a document it would touch does not hide it. Works on a checkout
+  without ``_palette/``, finding the families from the documents. A project
+  whose checks document sets no license is ``invalid_params``.
+
 Command line
 ~~~~~~~~~~~~
 
 - ``palette`` with no arguments serves MCP over stdio.
 - ``palette check <project>`` prints the lint findings and exits 1 when there
-  is an error, 0 otherwise; it resolves the project without the root rules and
-  needs no ``_palette/``.
+  is an error, 0 otherwise, and 2 on a usage error or a project it cannot read;
+  it resolves the project without the root rules and needs no ``_palette/``. It
+  runs the project's modules the consent file allows; ``--run-modules`` runs
+  every declared module, for a project's own build and CI, where running the
+  project's code is the act already under way. ``--edit-check <mode>`` selects
+  the mode of rule P021 for the run.
+- ``palette allow <project> <module>`` records the user's consent to run the
+  module as its declaration and sources are now, replacing an earlier entry,
+  and prints the declaration, the source paths, their digest and the consent
+  file; ``palette revoke <project> <module>`` removes the entry. Each exits 1
+  when the module is not declared or the consent file cannot be found or
+  written, and 2 on a usage error.
+- ``palette spdx <project>`` prints every file ``palette_spdx`` would change
+  and exits 1 when there is one, writing nothing; with ``--fix`` it writes
+  them, prints each with its action and exits 0, or 1 on an error. It resolves
+  the project without the root rules and needs no ``_palette/``.
 - ``palette generate <project>`` regenerates every index and staging document
   of the project under the same lock and transaction as the write tools
   (without the lock when ``_palette/`` does not exist), prints the paths it
@@ -538,6 +907,14 @@ Command line
   has nothing to generate. Findings of the rules that count physical lines
   (P011) or read one line (P009, P010) may change and are reported as usual. It
   is the only operation that rewraps an existing document.
+- ``palette search <project> <words>...`` with ``--kind``, ``--family`` and
+  ``--status`` (each repeatable or comma-separated) and ``--limit``;
+  ``palette related <project> <node>`` with ``--edge`` (repeatable or
+  comma-separated) and ``--depth``; and ``palette read <project> <node>`` with
+  ``--as``: the read tools of the same names on the command line, resolving the
+  project without the root rules. Each prints text, or with ``--json`` the JSON
+  the tool returns, and exits 0; 1 on an unknown node or project; 2 on a usage
+  error.
 - ``palette --read-only-tools`` prints the read tool names.
 - ``palette --version``.
 

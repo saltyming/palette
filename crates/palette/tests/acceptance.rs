@@ -4,8 +4,8 @@
 mod common;
 
 use common::*;
-use palette_server::lint::{Finding, Severity};
-use palette_server::ops::records;
+use palette::lint::{Finding, Severity};
+use palette::ops::records;
 use serde_json::json;
 
 const CONTRIBUTING: &str = "docs/contributing.rst";

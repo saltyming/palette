@@ -6,11 +6,11 @@
 mod common;
 
 use common::*;
-use palette_server::docs::{Role, Snapshot};
-use palette_server::errors::ErrCode;
-use palette_server::layout::{Family, Placement};
-use palette_server::ops::{self, init, records};
-use palette_server::vfs::DiskSource;
+use palette::docs::{Role, Snapshot};
+use palette::errors::ErrCode;
+use palette::layout::{Family, Placement};
+use palette::ops::{self, init, records};
+use palette::vfs::DiskSource;
 use serde_json::json;
 
 const GUIDE: &str = "docs/guide/coding-style.rst";

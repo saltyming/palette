@@ -5,8 +5,8 @@
 mod common;
 
 use common::*;
-use palette_server::errors::ErrCode;
-use palette_server::ops::{self, NOTHING_TO_GENERATE, records};
+use palette::errors::ErrCode;
+use palette::ops::{self, NOTHING_TO_GENERATE, records};
 use serde_json::{Value, json};
 
 const STAGED: &str = "docs/staging/spec/thing.rst";

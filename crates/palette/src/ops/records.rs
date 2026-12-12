@@ -581,10 +581,19 @@ pub fn changeset_edit(ctx: &Ctx, p: ChangesetEditParams) -> Res<WriteResult> {
         // The body's prose is wrapped before it is parsed and spliced, so the stored
         // text and every cached line range agree.
         let body = edit::wrapped_lines(&body).join("\n");
+        // An edit that removes text records the digest of its target as it sees it:
+        // the record's dependency closure applied, then its earlier edits of the
+        // document. Rewriting the edit records it anew.
+        let base = if changeset::records_base(kind) && action != "remove" {
+            edit_base(s, id, existing, &doc_path, kind, &target)
+        } else {
+            None
+        };
         let block = changeset::edit_lines(
             kind,
             &target,
             if kind == EditKind::Delete { "" } else { &body },
+            base.as_deref(),
         );
         let title = format!("Changeset: {id}");
         let Some(fi) = existing else {
@@ -678,6 +687,47 @@ pub fn changeset_edit(ctx: &Ctx, p: ChangesetEditParams) -> Res<WriteResult> {
         s.put(&path, &src)?;
         Ok(Vec::new())
     })
+}
+
+/// The base a new or rewritten edit of `target` in `doc_path` records, or `None` when
+/// the target does not resolve (the lint gate then reports the edit).
+fn edit_base(
+    s: &Session<'_, '_>,
+    id: RecId,
+    existing: Option<usize>,
+    doc_path: &str,
+    kind: EditKind,
+    target: &str,
+) -> Option<String> {
+    let state = s.an.states.get(&id);
+    let base_src = match state {
+        Some(st) => st.source(&s.snap, doc_path, false),
+        None => s
+            .snap
+            .target(doc_path)
+            .ok()
+            .and_then(|t| s.snap.target_source(&t)),
+    };
+    let parsed = existing.and_then(|fi| {
+        let cs = Changeset::parse(&s.snap, fi)?;
+        let doc = s.snap.files[fi].doc.clone()?;
+        Some((cs, doc))
+    });
+    let src = match &parsed {
+        Some((cs, cs_doc)) => match cs.docs.iter().find(|d| d.doc == doc_path) {
+            Some(de) => {
+                let upto = de
+                    .edits
+                    .iter()
+                    .position(|e| e.kind == kind && e.target == target)
+                    .unwrap_or(de.edits.len());
+                changeset::source_before(cs_doc, &de.edits, upto, base_src)?
+            }
+            None => base_src?,
+        },
+        None => base_src?,
+    };
+    changeset::base_in(&src, target)
 }
 
 fn ensure_date(src: &mut Source, today: &str) {
@@ -806,7 +856,14 @@ pub fn changeset_promote(ctx: &Ctx, p: ChangesetPromoteParams) -> Res<WriteResul
                     entry.1 = true;
                 }),
                 (EditKind::Create, Some(_)) => Err(format!("`{doc}` already exists")),
-                (_, Some(src)) => changeset::apply_edit(src, &cs_doc, e),
+                (_, Some(src)) => match (&e.base, changeset::base_in(src, &e.target)) {
+                    // A recorded base that no longer matches: the target changed after
+                    // the edit was written, and merging it would undo that change.
+                    (Some(want), Some(now)) if *want != now => Err(format!(
+                        "its target changed after the edit was written (base {want}, now {now}); read the section as it stands, rewrite the edit through palette_changeset_edit, then promote"
+                    )),
+                    _ => changeset::apply_edit(src, &cs_doc, e),
+                },
                 (_, None) => Err(format!("`{doc}` does not exist")),
             };
             res.map_err(|m| {

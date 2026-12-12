@@ -4,9 +4,9 @@
 //! be idempotent; with words that wrap freely, no line is over the width except a token
 //! that does not fit.
 
-use palette_server::reflow::{WIDTH, reflow_source};
-use palette_server::rst::{Doc, Kind};
-use palette_server::text::Source;
+use palette::reflow::{WIDTH, reflow_source};
+use palette::rst::{Doc, Kind};
+use palette::text::Source;
 
 /// A small deterministic generator, so a failure repeats.
 struct Rng(u64);

@@ -6,13 +6,13 @@ mod common;
 use std::collections::BTreeSet;
 
 use common::*;
-use palette_server::changeset;
-use palette_server::docs::Snapshot;
-use palette_server::errors::ErrCode;
-use palette_server::lint::Analysis;
-use palette_server::ops::records;
-use palette_server::records::{EdgeKind, RecId, Records};
-use palette_server::vfs::DiskSource;
+use palette::changeset;
+use palette::docs::Snapshot;
+use palette::errors::ErrCode;
+use palette::lint::Analysis;
+use palette::ops::records;
+use palette::records::{EdgeKind, RecId, Records};
+use palette::vfs::DiskSource;
 use serde_json::json;
 
 fn analyse(p: &Proj) -> (Snapshot, Analysis) {
@@ -466,8 +466,8 @@ fn tables_and_code_blocks_survive_staging_and_promote_with_crlf() {
 #[test]
 fn records_module_reports_relations_for_status() {
     let p = Proj::valid();
-    let text = palette_server::tools::status(&p.ctx, params(&p, json!({"record": "RFC-0002"})))
-        .expect("status");
+    let text =
+        palette::tools::status(&p.ctx, params(&p, json!({"record": "RFC-0002"}))).expect("status");
     assert!(text.contains("Linked from: RFC-0003 (Depends)"), "{text}");
     assert!(text.contains("Dependency closure: RFC-0001"), "{text}");
     assert!(text.contains("Pending changeset edits: 2"), "{text}");
@@ -483,7 +483,7 @@ fn records_module_reports_relations_for_status() {
 
 /// Regenerates the indexes and staging documents after a hand edit.
 fn regenerate(p: &Proj) {
-    palette_server::ops::generate(&p.ctx, &p.arg()).expect("generate");
+    palette::ops::generate(&p.ctx, &p.arg()).expect("generate");
 }
 
 /// The 1-based line of the first line of `rel` that contains `needle`.
@@ -495,7 +495,7 @@ fn line_of(p: &Proj, rel: &str, needle: &str) -> usize {
         + 1
 }
 
-fn p004(p: &Proj) -> Vec<palette_server::lint::Finding> {
+fn p004(p: &Proj) -> Vec<palette::lint::Finding> {
     p.lint().into_iter().filter(|f| f.rule == "P004").collect()
 }
 
@@ -741,7 +741,7 @@ fn edit_body_links_hold_in_staging_and_after_promotion() {
 }
 
 fn move_family(p: &Proj, family: &str, placement: &str) {
-    palette_server::ops::init::layout_set(
+    palette::ops::init::layout_set(
         &p.ctx,
         params(
             p,

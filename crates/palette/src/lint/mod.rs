@@ -1,18 +1,24 @@
-//! The lint engine: rules P001 to P017 over a project snapshot.
+//! The lint engine: palette's rules P001 to P026 and the project's own rules over a
+//! project snapshot.
 //!
 //! Owns the [`Finding`] type, the derived analysis shared by the rules (records,
-//! changesets, staging plan, record document states) and the ordering of results.
-//! Each rule group lives in its own submodule; the heuristic patterns are in
-//! `patterns`. Does not write files.
-//! Entry points: [`run`], [`Analysis::build`], [`filter_paths`].
+//! changesets, staging plan, record document states), the options a run takes (the
+//! edit check mode, which modules run) and the ordering of results. Each rule group
+//! lives in its own submodule; the heuristic patterns are in `patterns`. Does not
+//! write files.
+//! Entry points: [`run`], [`run_with`], [`Analysis::build`], [`filter_paths`].
 
 mod changes;
 mod directive;
+mod license;
 mod links;
 pub mod patterns;
+mod project;
 mod relations;
+mod staging;
 mod stray;
 mod structure;
+mod summaries;
 mod syntax;
 mod work;
 
@@ -20,6 +26,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use crate::changeset::{self, Changeset, RecordState, StagingPlan};
+use crate::checks::{Checks, EditCheck};
 use crate::docs::{DocFile, Snapshot};
 use crate::records::{RecId, Records};
 use crate::vfs::FileSource;
@@ -46,8 +53,8 @@ impl Severity {
 /// One lint finding.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Finding {
-    /// Rule id, `P001` to `P017`.
-    pub rule: &'static str,
+    /// Rule id: `P001` to `P026` for palette's own rules, or a project rule's id.
+    pub rule: String,
     /// Severity.
     pub severity: Severity,
     /// Project-relative file with `/` separators.
@@ -60,13 +67,13 @@ pub struct Finding {
 
 impl Finding {
     pub(crate) fn error(
-        rule: &'static str,
+        rule: &str,
         f: &DocFile,
         line0: usize,
         message: impl Into<String>,
     ) -> Finding {
         Finding {
-            rule,
+            rule: rule.to_string(),
             severity: Severity::Error,
             file: f.rel.clone(),
             line: line0 + 1,
@@ -75,7 +82,7 @@ impl Finding {
     }
 
     pub(crate) fn warning(
-        rule: &'static str,
+        rule: &str,
         f: &DocFile,
         line0: usize,
         message: impl Into<String>,
@@ -87,14 +94,14 @@ impl Finding {
     }
 
     pub(crate) fn at(
-        rule: &'static str,
+        rule: &str,
         severity: Severity,
         rel: &str,
         line0: usize,
         message: impl Into<String>,
     ) -> Finding {
         Finding {
-            rule,
+            rule: rule.to_string(),
             severity,
             file: rel.to_string(),
             line: line0 + 1,
@@ -130,17 +137,84 @@ impl Analysis {
             states,
         }
     }
+
+    /// Derives records, changesets and the staging plan, without each record's document
+    /// state: what the graph needs, at a fraction of the cost. The lint needs
+    /// [`Analysis::build`].
+    pub fn build_for_graph(snap: &Snapshot) -> Analysis {
+        let records = Records::build(snap);
+        let sets = changeset::collect(snap);
+        let plan = changeset::plan(snap, &records, &sets);
+        Analysis {
+            records,
+            sets,
+            plan,
+            states: BTreeMap::new(),
+        }
+    }
 }
 
 pub(crate) struct Cx<'a> {
     pub src: &'a dyn FileSource,
     pub snap: &'a Snapshot,
     pub an: &'a Analysis,
+    pub opts: &'a LintOptions,
+    pub checks: Checks,
 }
 
-/// Runs every rule; errors come first, then by file and line.
+/// Which of the project's executable modules a run starts.
+#[derive(Clone, Debug)]
+pub enum ModuleRun {
+    /// Those the consent file at this path allows as they are now; none without a path.
+    Consented(Option<PathBuf>),
+    /// Every declared module (`palette check --run-modules`): a project's own build
+    /// and CI, where running the project's code is the act already under way.
+    All,
+}
+
+/// How a lint run is made.
+#[derive(Clone, Debug)]
+pub struct LintOptions {
+    /// The edit check mode, over the checks document's setting.
+    pub edit_check: Option<EditCheck>,
+    /// Which modules run.
+    pub modules: ModuleRun,
+    /// The project-relative paths being checked, passed to modules; empty for all.
+    pub paths: Vec<String>,
+}
+
+impl Default for LintOptions {
+    /// The setting's edit check mode, and no module run: each declared module is
+    /// reported as not run.
+    fn default() -> LintOptions {
+        LintOptions {
+            edit_check: None,
+            modules: ModuleRun::Consented(None),
+            paths: Vec::new(),
+        }
+    }
+}
+
+/// Runs every rule with the default options; errors come first, then by file and line.
 pub fn run(src: &dyn FileSource, snap: &Snapshot, an: &Analysis) -> Vec<Finding> {
-    let cx = Cx { src, snap, an };
+    run_with(src, snap, an, &LintOptions::default())
+}
+
+/// Runs every rule, palette's and the project's; errors come first, then by file and
+/// line.
+pub fn run_with(
+    src: &dyn FileSource,
+    snap: &Snapshot,
+    an: &Analysis,
+    opts: &LintOptions,
+) -> Vec<Finding> {
+    let cx = Cx {
+        src,
+        snap,
+        an,
+        opts,
+        checks: Checks::read(snap),
+    };
     let mut out = Vec::new();
     syntax::check(&cx, &mut out);
     directive::check(&cx, &mut out);
@@ -150,9 +224,13 @@ pub fn run(src: &dyn FileSource, snap: &Snapshot, an: &Analysis) -> Vec<Finding>
     changes::check(&cx, &mut out);
     work::check(&cx, &mut out);
     stray::check(&cx, &mut out);
+    summaries::check(&cx, &mut out);
+    staging::check(&cx, &mut out);
+    license::check(&cx, &mut out);
+    project::check(&cx, &mut out);
     out.sort_by(|a, b| {
-        (a.severity, &a.file, a.line, a.rule, &a.message)
-            .cmp(&(b.severity, &b.file, b.line, b.rule, &b.message))
+        (a.severity, &a.file, a.line, &a.rule, &a.message)
+            .cmp(&(b.severity, &b.file, b.line, &b.rule, &b.message))
     });
     out.dedup();
     out

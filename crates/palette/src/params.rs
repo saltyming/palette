@@ -7,7 +7,6 @@
 
 use std::collections::BTreeMap;
 
-use schemars::JsonSchema;
 use serde::de::{DeserializeOwned, Error as DeError};
 use serde::{Deserialize, Deserializer};
 use serde_json::Value;
@@ -49,17 +48,21 @@ fn lenient_bool<'de, D: Deserializer<'de>>(d: D) -> Result<Option<bool>, D::Erro
 }
 
 /// Input of `palette_lint`.
-#[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct LintParams {
     /// Absolute path of the project folder (the one that contains `_palette/`).
     pub project: String,
     /// Optional project-relative files or folders; only findings inside them are returned.
     #[serde(default, deserialize_with = "lenient")]
     pub paths: Option<Vec<String>>,
+    /// How rule P021 checks changeset edits for this call: both, base, sentences or off; the checks document's `Edit check` setting, else both, when omitted.
+    pub edit_check: Option<String>,
 }
 
 /// Input of `palette_status`.
-#[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct StatusParams {
     /// Absolute path of the project folder.
     pub project: String,
@@ -68,21 +71,24 @@ pub struct StatusParams {
 }
 
 /// Input of `palette_layout`.
-#[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct LayoutParams {
     /// Absolute path of the project folder.
     pub project: String,
 }
 
 /// Input of `palette_template`.
-#[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct TemplateParams {
     /// Family or template name: backlog, phase, deliverable, state, rfc, adr, changeset, design, spec, principles, glossary, layout, house-style or rubrics.
     pub family: String,
 }
 
 /// Input of `palette_init`.
-#[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct InitParams {
     /// Absolute path of the project folder.
     pub project: String,
@@ -99,7 +105,8 @@ pub struct InitParams {
 }
 
 /// Input of `palette_layout_set`.
-#[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct LayoutSetParams {
     /// Absolute path of the project folder.
     pub project: String,
@@ -116,7 +123,8 @@ pub struct LayoutSetParams {
 }
 
 /// Input of `palette_backlog_add`.
-#[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct BacklogAddParams {
     /// Absolute path of the project folder.
     pub project: String,
@@ -140,7 +148,8 @@ pub struct BacklogAddParams {
 }
 
 /// Input of `palette_backlog_update`.
-#[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct BacklogUpdateParams {
     /// Absolute path of the project folder.
     pub project: String,
@@ -170,7 +179,8 @@ pub struct BacklogUpdateParams {
 }
 
 /// One phase assumption.
-#[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct AssumptionIn {
     /// The assumption.
     pub assumption: String,
@@ -179,7 +189,8 @@ pub struct AssumptionIn {
 }
 
 /// Input of `palette_phase_open`.
-#[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct PhaseOpenParams {
     /// Absolute path of the project folder.
     pub project: String,
@@ -204,7 +215,8 @@ pub struct PhaseOpenParams {
 }
 
 /// Input of `palette_deliverable_create`.
-#[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct DeliverableCreateParams {
     /// Absolute path of the project folder.
     pub project: String,
@@ -229,7 +241,8 @@ pub struct DeliverableCreateParams {
 }
 
 /// Input of `palette_deliverable_update`.
-#[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct DeliverableUpdateParams {
     /// Absolute path of the project folder.
     pub project: String,
@@ -254,7 +267,8 @@ pub struct DeliverableUpdateParams {
 }
 
 /// The fate of one item when a phase closes.
-#[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct CloseItem {
     /// The item, such as `B-3`.
     pub item: String,
@@ -265,7 +279,8 @@ pub struct CloseItem {
 }
 
 /// A new proposed item recorded at phase close.
-#[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct NewItem {
     /// Item title.
     pub title: String,
@@ -279,7 +294,8 @@ pub struct NewItem {
 }
 
 /// Input of `palette_phase_close`.
-#[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct PhaseCloseParams {
     /// Absolute path of the project folder.
     pub project: String,
@@ -297,7 +313,8 @@ pub struct PhaseCloseParams {
 }
 
 /// Input of `palette_state_record`.
-#[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct StateRecordParams {
     /// Absolute path of the project folder.
     pub project: String,
@@ -325,7 +342,8 @@ pub struct StateRecordParams {
 }
 
 /// Input of `palette_state_resolve`.
-#[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct StateResolveParams {
     /// Absolute path of the project folder.
     pub project: String,
@@ -347,7 +365,8 @@ pub struct StateResolveParams {
 }
 
 /// A relation entry with its reason.
-#[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct RelationIn {
     /// Record identifier such as `RFC-0003`.
     pub record: String,
@@ -360,7 +379,8 @@ pub struct RelationIn {
 }
 
 /// A maintained document touched by a record.
-#[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ChangeIn {
     /// `design/<topic>.rst` or `spec/<topic>.rst`; `principles.rst`, `glossary.rst` or
     /// `contributing.rst`; or the project-relative path (with `/`) of another existing
@@ -373,7 +393,8 @@ pub struct ChangeIn {
 }
 
 /// Input of `palette_record_create`.
-#[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct RecordCreateParams {
     /// Absolute path of the project folder.
     pub project: String,
@@ -416,7 +437,8 @@ pub struct RecordCreateParams {
 }
 
 /// Input of `palette_record_update`.
-#[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct RecordUpdateParams {
     /// Absolute path of the project folder.
     pub project: String,
@@ -464,7 +486,8 @@ pub struct RecordUpdateParams {
 }
 
 /// Input of `palette_changeset_edit`.
-#[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ChangesetEditParams {
     /// Absolute path of the project folder.
     pub project: String,
@@ -486,7 +509,8 @@ pub struct ChangesetEditParams {
 }
 
 /// One edit named by kind, document and target.
-#[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct EditRef {
     /// `replace`, `replace_body`, `insert_after`, `insert_into`, `delete` or `create`.
     pub kind: String,
@@ -497,7 +521,8 @@ pub struct EditRef {
 }
 
 /// Input of `palette_changeset_promote`.
-#[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ChangesetPromoteParams {
     /// Absolute path of the project folder.
     pub project: String,
@@ -522,7 +547,8 @@ pub struct ChangesetPromoteParams {
 }
 
 /// Input of `palette_generate`.
-#[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct GenerateParams {
     /// Absolute path of the project folder.
     pub project: String,
@@ -532,7 +558,8 @@ pub struct GenerateParams {
 }
 
 /// Input of `palette_record_refresh`.
-#[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct RecordRefreshParams {
     /// Absolute path of the project folder.
     pub project: String,
@@ -551,4 +578,84 @@ pub struct RecordRefreshParams {
     pub verification: Option<String>,
     /// The limit of the verification, in one line (semicolons are replaced by commas); required with `verification`, refused without it.
     pub verification_note: Option<String>,
+}
+
+/// Input of `palette_search`.
+#[derive(Debug, Clone, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct SearchParams {
+    /// Absolute path of the project folder.
+    pub project: String,
+    /// The question or the words to look for.
+    pub query: String,
+    /// Node kinds to keep: document, section, record, edit, item, entry, term; every kind when omitted.
+    #[serde(default, deserialize_with = "lenient")]
+    pub kinds: Option<Vec<String>>,
+    /// Families to keep (rfc, adr, changeset, staging, design, spec, principles, glossary, contributing, backlog, state, phase, deliverable); every family when omitted.
+    #[serde(default, deserialize_with = "lenient")]
+    pub families: Option<Vec<String>>,
+    /// Statuses to keep (a record's `Accepted`, an item's `in-phase-1`, a document's `Contract`); every status when omitted.
+    #[serde(default, deserialize_with = "lenient")]
+    pub statuses: Option<Vec<String>>,
+    /// How many results to return (default 20, at most 200).
+    #[serde(default, deserialize_with = "lenient")]
+    pub limit: Option<usize>,
+}
+
+/// Input of `palette_related`.
+#[derive(Debug, Clone, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct RelatedParams {
+    /// Absolute path of the project folder.
+    pub project: String,
+    /// The node: a record (`RFC-0001`), an item (`B-1`), a state entry (`D-1`), a document path, `<path>#<section path>`, a term (`term:<name>`) or an edit identifier as palette_search returns it.
+    pub node: String,
+    /// Edge kinds to follow: contains, depends, supersedes, related, amends, within, changes, edits, targets, links, cites, defines, uses, staged-from; every kind when omitted.
+    #[serde(default, deserialize_with = "lenient")]
+    pub edges: Option<Vec<String>>,
+    /// How many edges away to go (default 1, at most 5).
+    #[serde(default, deserialize_with = "lenient")]
+    pub depth: Option<usize>,
+}
+
+/// Input of `palette_read`.
+#[derive(Debug, Clone, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct ReadParams {
+    /// Absolute path of the project folder.
+    pub project: String,
+    /// The node, as for palette_related.
+    pub node: String,
+    /// `maintained`, `staged` or `both` (default).
+    #[serde(default, rename = "as")]
+    pub view: Option<String>,
+}
+
+/// Input of `palette_summarize`.
+#[derive(Debug, Clone, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct SummarizeParams {
+    /// Absolute path of the project folder.
+    pub project: String,
+    /// Show the diff without writing.
+    #[serde(default, deserialize_with = "lenient_bool")]
+    pub dry_run: Option<bool>,
+    /// The document (its path) or section (`<path>#<section path>`) of a design, specification, principles, glossary or contributing document.
+    pub node: String,
+    /// The summary: what the text states, in one to three sentences.
+    pub summary: String,
+}
+
+/// Input of `palette_spdx`.
+#[derive(Debug, Clone, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct SpdxParams {
+    /// Absolute path of the project folder.
+    pub project: String,
+    /// Add or correct the headers; without it nothing is written and the diff says what would change.
+    #[serde(default, deserialize_with = "lenient_bool")]
+    pub fix: Option<bool>,
+    /// Show the diff without writing.
+    #[serde(default, deserialize_with = "lenient_bool")]
+    pub dry_run: Option<bool>,
 }

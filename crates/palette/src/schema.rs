@@ -17,6 +17,7 @@ use crate::util::re;
 /// Template names and their embedded text.
 pub const TEMPLATES: &[(&str, &str)] = &[
     ("adr", include_str!("../../../templates/adr.rst")),
+    ("checks", include_str!("../../../templates/checks.rst")),
     ("backlog", include_str!("../../../templates/backlog.rst")),
     (
         "changeset",
@@ -59,8 +60,20 @@ pub const REPEATING_FIELDS: [&str; 6] = [
 ];
 
 /// Fields a template shows that a document may leave out, by template name: the
-/// contributing document's `Acceptance` setting (RFC-0020).
-pub const OPTIONAL_FIELDS: [(&str, &str); 1] = [("contributing", "Acceptance")];
+/// contributing document's `Acceptance` setting (RFC-0020); the checks document's
+/// settings, a rule's alternatives, a module's defaults and the license setting.
+pub const OPTIONAL_FIELDS: [(&str, &str); 10] = [
+    ("contributing", "Acceptance"),
+    ("checks", "Edit check"),
+    ("checks", "Forbid"),
+    ("checks", "Require"),
+    ("checks", "Values"),
+    ("checks", "Timeout"),
+    ("checks", "Missing"),
+    ("checks", "Expression"),
+    ("checks", "Families"),
+    ("checks", "Indexes"),
+];
 
 /// The template text named `name`.
 pub fn template_text(name: &str) -> Option<&'static str> {

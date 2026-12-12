@@ -7,12 +7,12 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use palette_server::docs::Snapshot;
-use palette_server::errors::PalError;
-use palette_server::lint::{self, Analysis, Finding, Severity};
-use palette_server::ops::{Ctx, WriteResult};
-use palette_server::project::Roots;
-use palette_server::vfs::DiskSource;
+use palette::docs::Snapshot;
+use palette::errors::PalError;
+use palette::lint::{self, Analysis, Finding, Severity};
+use palette::ops::{Ctx, WriteResult};
+use palette::project::Roots;
+use palette::vfs::DiskSource;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
@@ -22,6 +22,8 @@ pub const NOW: &str = "2026-09-30T12:00Z";
 /// A project in a temporary folder.
 pub struct Proj {
     _tmp: tempfile::TempDir,
+    /// Holds the consent file, outside the project as the user's configuration is.
+    _config: tempfile::TempDir,
     pub root: PathBuf,
     pub ctx: Ctx,
 }
@@ -51,17 +53,24 @@ impl Proj {
         ctx.clock = Arc::new(|| TODAY.to_string());
         ctx.clock_now = Arc::new(|| NOW.to_string());
         ctx.lock_timeout = std::time::Duration::from_millis(300);
+        // Never the user's own consent file.
+        let config = tempfile::tempdir().expect("config dir");
+        ctx.consent = Some(config.path().join("palette").join("consent"));
         Proj {
             _tmp: tmp,
+            _config: config,
             root,
             ctx,
         }
     }
 
-    /// A copy of `tests/fixtures/<name>`.
+    /// A copy of `crates/palette/tests/fixtures/<name>`, from either crate's tests.
     pub fn fixture(name: &str) -> Proj {
         let p = Proj::empty();
         let src = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .expect("crates folder")
+            .join("palette")
             .join("tests")
             .join("fixtures")
             .join(name);
@@ -168,6 +177,18 @@ impl Proj {
         let snap = Snapshot::load(&DiskSource, &self.root).expect("load");
         let an = Analysis::build(&snap);
         lint::run(&DiskSource, &snap, &an)
+    }
+
+    /// Lints with the given options.
+    pub fn lint_with(&self, opts: &lint::LintOptions) -> Vec<Finding> {
+        let snap = Snapshot::load(&DiskSource, &self.root).expect("load");
+        let an = Analysis::build(&snap);
+        lint::run_with(&DiskSource, &snap, &an, opts)
+    }
+
+    /// The findings of `rule`.
+    pub fn rule(&self, rule: &str) -> Vec<Finding> {
+        self.lint().into_iter().filter(|f| f.rule == rule).collect()
     }
 
     pub fn errors(&self) -> Vec<Finding> {

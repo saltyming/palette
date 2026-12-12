@@ -1,4 +1,5 @@
-//! `layout.rst`: the thirteen document families and where each one lives.
+//! `layout.rst`: the fourteen document families and where each one lives (the checks
+//! document at its default path when the layout does not name it).
 //!
 //! Owns parsing the layout document, inferring a layout from the documents
 //! themselves when the project has none, validating placements and resolving every
@@ -54,11 +55,13 @@ pub enum Family {
     Glossary,
     /// How to contribute: branches, commits, pull requests, verification.
     Contributing,
+    /// The project's own rules and executable modules; always committed.
+    Checks,
 }
 
 impl Family {
     /// Every family in layout order.
-    pub const ALL: [Family; 13] = [
+    pub const ALL: [Family; 14] = [
         Family::Backlog,
         Family::Phase,
         Family::Deliverable,
@@ -72,7 +75,11 @@ impl Family {
         Family::Principles,
         Family::Glossary,
         Family::Contributing,
+        Family::Checks,
     ];
+
+    /// Where the checks document lives when `layout.rst` does not place it.
+    pub const CHECKS_DEFAULT: &'static str = "docs/checks.rst";
 
     /// The field name used in `layout.rst`.
     pub fn key(self) -> &'static str {
@@ -90,6 +97,7 @@ impl Family {
             Family::Principles => "principles",
             Family::Glossary => "glossary",
             Family::Contributing => "contributing",
+            Family::Checks => "checks",
         }
     }
 
@@ -107,7 +115,17 @@ impl Family {
                 | Family::Principles
                 | Family::Glossary
                 | Family::Contributing
+                | Family::Checks
         )
+    }
+
+    /// The placement a layout that does not name the family gives it: the checks
+    /// document's default path, internal for every other family.
+    pub fn default_placement(self) -> Placement {
+        match self {
+            Family::Checks => Placement::Path(Family::CHECKS_DEFAULT.to_string()),
+            _ => Placement::Internal,
+        }
     }
 }
 
@@ -253,6 +271,18 @@ impl Layout {
                 continue;
             }
             let placement = if value == "internal" {
+                if fam == Family::Checks {
+                    problems.push(LayoutProblem {
+                        line: f.start,
+                        message: format!(
+                            "`checks` is committed with the project, so it is placed at a project path such as `{}`, not `internal`",
+                            Family::CHECKS_DEFAULT
+                        ),
+                        rel: None,
+                        family: None,
+                    });
+                    continue;
+                }
                 Placement::Internal
             } else {
                 match normalize_path(value, fam) {
@@ -304,7 +334,9 @@ impl Layout {
             );
         }
         for fam in Family::ALL {
-            if !placements.contains_key(&fam)
+            // The checks document has a default path, so its line is optional.
+            if fam != Family::Checks
+                && !placements.contains_key(&fam)
                 && !problems
                     .iter()
                     .any(|p| p.message.contains(&format!("`{}`", fam.key())))
@@ -444,7 +476,7 @@ impl Layout {
                 let placement = found
                     .get(&f)
                     .map(|(p, _)| Placement::Path(p.clone()))
-                    .unwrap_or(Placement::Internal);
+                    .unwrap_or_else(|| f.default_placement());
                 (f, Placed { placement, line: 0 })
             })
             .collect();
@@ -455,12 +487,13 @@ impl Layout {
         })
     }
 
-    /// The placement of `fam`; a family missing from the layout reads as internal.
+    /// The placement of `fam`; a family missing from the layout reads as internal,
+    /// the checks document as its default path.
     pub fn placement(&self, fam: Family) -> Placement {
         self.placements
             .get(&fam)
             .map(|p| p.placement.clone())
-            .unwrap_or(Placement::Internal)
+            .unwrap_or_else(|| fam.default_placement())
     }
 
     /// A copy of the layout with `fam` placed at `placement`.
@@ -1000,6 +1033,8 @@ fn classify(doc: &Doc, root: &Path, path: &Path) -> Option<(Family, String)> {
         return Some((Family::Principles, file));
     } else if title.starts_with("Contributing — ") {
         return Some((Family::Contributing, file));
+    } else if title.starts_with("Checks — ") {
+        return Some((Family::Checks, file));
     } else if title.starts_with("Backlog — ") {
         return Some((Family::Backlog, file));
     } else if title.starts_with("State — ") {

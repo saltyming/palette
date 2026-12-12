@@ -8,8 +8,8 @@
 mod common;
 
 use common::*;
-use palette_server::errors::ErrCode;
-use palette_server::ops::{init, records};
+use palette::errors::ErrCode;
+use palette::ops::{init, records};
 use serde_json::json;
 
 /// The records whose changesets the tests strand: Accepted, Draft, Proposed.
