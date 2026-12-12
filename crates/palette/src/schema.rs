@@ -16,66 +16,36 @@ use crate::util::re;
 
 /// Template names and their embedded text.
 pub const TEMPLATES: &[(&str, &str)] = &[
-    (
-        "adr",
-        include_str!("../../../workflows/palette/templates/adr.rst"),
-    ),
-    (
-        "backlog",
-        include_str!("../../../workflows/palette/templates/backlog.rst"),
-    ),
+    ("adr", include_str!("../../../templates/adr.rst")),
+    ("backlog", include_str!("../../../templates/backlog.rst")),
     (
         "changeset",
-        include_str!("../../../workflows/palette/templates/changeset.rst"),
+        include_str!("../../../templates/changeset.rst"),
     ),
     (
         "contributing",
-        include_str!("../../../workflows/palette/templates/contributing.rst"),
+        include_str!("../../../templates/contributing.rst"),
     ),
     (
         "deliverable",
-        include_str!("../../../workflows/palette/templates/deliverable.rst"),
+        include_str!("../../../templates/deliverable.rst"),
     ),
-    (
-        "design",
-        include_str!("../../../workflows/palette/templates/design.rst"),
-    ),
-    (
-        "glossary",
-        include_str!("../../../workflows/palette/templates/glossary.rst"),
-    ),
+    ("design", include_str!("../../../templates/design.rst")),
+    ("glossary", include_str!("../../../templates/glossary.rst")),
     (
         "house-style",
-        include_str!("../../../workflows/palette/templates/house-style.rst"),
+        include_str!("../../../templates/house-style.rst"),
     ),
-    (
-        "layout",
-        include_str!("../../../workflows/palette/templates/layout.rst"),
-    ),
-    (
-        "phase",
-        include_str!("../../../workflows/palette/templates/phase.rst"),
-    ),
+    ("layout", include_str!("../../../templates/layout.rst")),
+    ("phase", include_str!("../../../templates/phase.rst")),
     (
         "principles",
-        include_str!("../../../workflows/palette/templates/principles.rst"),
+        include_str!("../../../templates/principles.rst"),
     ),
-    (
-        "rfc",
-        include_str!("../../../workflows/palette/templates/rfc.rst"),
-    ),
-    (
-        "rubrics",
-        include_str!("../../../workflows/palette/templates/rubrics.rst"),
-    ),
-    (
-        "spec",
-        include_str!("../../../workflows/palette/templates/spec.rst"),
-    ),
-    (
-        "state",
-        include_str!("../../../workflows/palette/templates/state.rst"),
-    ),
+    ("rfc", include_str!("../../../templates/rfc.rst")),
+    ("rubrics", include_str!("../../../templates/rubrics.rst")),
+    ("spec", include_str!("../../../templates/spec.rst")),
+    ("state", include_str!("../../../templates/state.rst")),
 ];
 
 /// Header fields whose value is a list of entries separated by `;`.
