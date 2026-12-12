@@ -161,6 +161,33 @@ pub fn init(ctx: &Ctx, p: InitParams) -> Res<WriteResult> {
                     put(ov, &path, &skeleton(tpl, &name, today))?;
                 }
             }
+            // The committed placements a checkout without _palette/ reads (RFC-0006).
+            let committed: Vec<(Family, String)> = placements
+                .iter()
+                .filter_map(|(f, p)| match p {
+                    Placement::Path(path) if *f != Family::Checks => Some((*f, path.clone())),
+                    _ => None,
+                })
+                .collect();
+            if !committed.is_empty() {
+                let checks_path = loc.file_of(Family::Checks);
+                let existing = crate::vfs::FileSource::read(&*ov, &checks_path)
+                    .map_err(|e| PalError::io("reading the checks document", &e))?;
+                let src = match existing {
+                    Some(bytes) => {
+                        let src = Source::from_bytes(&bytes).map_err(|line| {
+                            PalError::parse(
+                                &crate::util::rel_slash(root, &checks_path),
+                                line,
+                                "the file is not valid UTF-8",
+                            )
+                        })?;
+                        crate::checks::with_families(&src, &committed)
+                    }
+                    None => crate::checks::new_document(&name, today, &committed),
+                };
+                put(ov, &checks_path, &src)?;
+            }
             Ok(Vec::new())
         },
     )
@@ -442,17 +469,71 @@ fn move_family(s: &mut Session<'_, '_>, fam: Family, placement: Placement) -> Re
     let layout_path = old_loc.layout_file();
     let mut lsrc = s.source(&layout_path)?;
     let ldoc = Doc::parse(lsrc.clone());
-    let field = ldoc
-        .fields(0, ldoc.src.len())
-        .into_iter()
-        .find(|f| f.name == fam.key())
-        .ok_or_else(|| {
-            PalError::invariant(format!(
+    let fields = ldoc.fields(0, ldoc.src.len());
+    match fields.iter().find(|f| f.name == fam.key()) {
+        Some(field) => {
+            edit::replace_field(&mut lsrc, field, &placement.text());
+        }
+        // The checks document has a default path, so a layout may have no line for it;
+        // the move adds one before the checker setting (RFC-0006).
+        None if fam == Family::Checks => {
+            let at = fields
+                .iter()
+                .find(|f| f.name == "checker")
+                .map(|f| f.start)
+                .or_else(|| fields.last().map(|f| f.end))
+                .unwrap_or(lsrc.len());
+            lsrc.splice(at..at, &[format!(":{}: {}", fam.key(), placement.text())]);
+        }
+        None => {
+            return Err(PalError::invariant(format!(
                 "layout.rst has no `:{}:` line to change; add it by hand first",
                 fam.key()
-            ))
-        })?;
-    edit::replace_field(&mut lsrc, &field, &placement.text());
+            )));
+        }
+    }
     s.put(&layout_path, &lsrc)?;
+    keep_committed_families(s, fam, &placement, &new_loc)?;
     Ok(Vec::new())
+}
+
+/// Brings the checks document's `Families` section in step with the move of `fam`
+/// to `placement`, when the section lists families (RFC-0006): the moved family's
+/// field follows it, is added when it leaves `internal` and removed when it becomes
+/// internal. A section stating `None.` stays as it is.
+fn keep_committed_families(
+    s: &mut Session<'_, '_>,
+    fam: Family,
+    placement: &Placement,
+    new_loc: &Locations,
+) -> Res<()> {
+    if fam == Family::Checks {
+        return Ok(());
+    }
+    let path = new_loc.file_of(Family::Checks);
+    let Some(bytes) = crate::vfs::FileSource::read(&*s.ov, &path)
+        .map_err(|e| PalError::io("reading the checks document", &e))?
+    else {
+        return Ok(());
+    };
+    let Ok(src) = Source::from_bytes(&bytes) else {
+        return Ok(());
+    };
+    let (listed, _) = crate::checks::families_of(&Doc::parse(src.clone()));
+    if listed.is_empty() {
+        return Ok(());
+    }
+    let mut list: Vec<(Family, String)> = listed
+        .into_iter()
+        .filter(|(f, _, _)| *f != fam)
+        .map(|(f, p, _)| (f, p))
+        .collect();
+    if let Placement::Path(p) = placement {
+        list.push((fam, p.clone()));
+    }
+    let new = crate::checks::with_families(&src, &list);
+    if new.to_text() != src.to_text() {
+        s.put_raw(&path, &new)?;
+    }
+    Ok(())
 }

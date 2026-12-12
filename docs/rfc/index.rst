@@ -33,5 +33,11 @@ Records
 `RFC-0005 <rfc-0005-committed-family-placements.rst>`_ A project commits where its committed families live, and the walk skips other repositories
   Status: Accepted. Implementation: complete.
   Depends: RFC-0002.
+  Linked from: RFC-0006 (Depends).
+  Superseded by: none.
+
+`RFC-0006 <rfc-0006-init-and-moves-keep-committed-families.rst>`_ Setting palette up and moving a family keep the committed families in the checks document
+  Status: Accepted. Implementation: complete.
+  Depends: RFC-0005.
   Linked from: none.
   Superseded by: none.

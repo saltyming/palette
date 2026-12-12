@@ -256,6 +256,88 @@ pub fn families_of(doc: &Doc) -> (Placements, Problems) {
     (out, problems)
 }
 
+/// The field lines of a `Families` section listing `families` in the order of
+/// [`Family::ALL`], or `None.` for none.
+fn families_lines(families: &[(Family, String)]) -> Vec<String> {
+    let mut out: Vec<String> = Family::ALL
+        .iter()
+        .filter_map(|fam| {
+            families
+                .iter()
+                .find(|(f, _)| f == fam)
+                .map(|(f, p)| format!(":{}: {p}", f.key()))
+        })
+        .collect();
+    if out.is_empty() {
+        out.push("None.".to_string());
+    }
+    out
+}
+
+/// A new checks document for project `name`, dated `today`, whose `Families` section
+/// lists `families` and whose other sections state `None.` (RFC-0006).
+pub fn new_document(name: &str, today: &str, families: &[(Family, String)]) -> crate::text::Source {
+    let title = format!("Checks — {name}");
+    let mut lines = vec![
+        title.clone(),
+        "=".repeat(title.chars().count()),
+        String::new(),
+        ":Status: Maintained".to_string(),
+        format!(":Date: {today}"),
+        String::new(),
+        "Families".to_string(),
+        "--------".to_string(),
+        String::new(),
+    ];
+    lines.extend(families_lines(families));
+    for section in ["Settings", "Rules", "Modules", "License"] {
+        lines.push(String::new());
+        lines.push(section.to_string());
+        lines.push("-".repeat(section.chars().count()));
+        lines.push(String::new());
+        lines.push("None.".to_string());
+    }
+    crate::text::Source::from_lines(&lines, crate::text::Eol::Lf)
+}
+
+/// `src` with its `Families` section's body replaced by the fields of `families`, or
+/// the section inserted before the first other section when it has none; every other
+/// line is kept (RFC-0006).
+pub fn with_families(
+    src: &crate::text::Source,
+    families: &[(Family, String)],
+) -> crate::text::Source {
+    let doc = Doc::parse(src.clone());
+    let mut out = src.clone();
+    let body = families_lines(families);
+    if let Some((_, h)) = doc
+        .headings_at(2)
+        .find(|(_, h)| h.title.trim() == "Families")
+    {
+        let mut new = vec![String::new()];
+        new.extend(body);
+        if h.body_end < src.len() {
+            new.push(String::new());
+        }
+        out.splice(h.body_start..h.body_end, &new);
+    } else {
+        let at = doc
+            .headings_at(2)
+            .next()
+            .map(|(_, h)| h.start)
+            .unwrap_or(src.len());
+        let mut new = vec![
+            "Families".to_string(),
+            "--------".to_string(),
+            String::new(),
+        ];
+        new.extend(body);
+        new.push(String::new());
+        out.splice(at..at, &new);
+    }
+    out
+}
+
 /// The checks document as read.
 #[derive(Clone, Debug, Default)]
 pub struct Checks {

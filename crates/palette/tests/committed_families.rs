@@ -153,3 +153,122 @@ fn p022_reports_each_invalid_families_field() {
         );
     }
 }
+
+fn init_project(p: &Proj, placements: serde_json::Value) {
+    palette::ops::init::init(
+        &p.ctx,
+        params(
+            p,
+            serde_json::json!({"name": "Demo", "placements": placements}),
+        ),
+    )
+    .expect("init");
+}
+
+#[test]
+fn init_writes_the_committed_families_and_a_checkout_reads_only_them() {
+    let p = Proj::empty();
+    init_project(
+        &p,
+        serde_json::json!({"rfc": "docs/rfc", "spec": "docs/spec", "staging": "docs/staging"}),
+    );
+    let checks = p.read("docs/checks.rst");
+    assert!(
+        checks.starts_with("Checks — Demo\n============="),
+        "{checks}"
+    );
+    assert!(
+        checks.contains(":rfc: docs/rfc\n:staging: docs/staging\n:spec: docs/spec\n"),
+        "{checks}"
+    );
+    assert!(p.errors().is_empty(), "{}", show(&p.errors()));
+    // A checkout: no _palette/, and a foreign record elsewhere in the tree.
+    std::fs::remove_dir_all(p.path("_palette")).expect("rm");
+    foreign(&p, "vendor");
+    let snap = snapshot(&p);
+    assert!(snap.files.iter().all(|f| !f.rel.starts_with("vendor/")));
+    assert_eq!(
+        snap.layout.placement(Family::Spec),
+        Placement::Path("docs/spec".into())
+    );
+}
+
+#[test]
+fn init_with_every_family_internal_writes_no_checks_document() {
+    let p = Proj::empty();
+    init_project(&p, serde_json::json!({}));
+    assert!(!p.exists("docs/checks.rst"));
+}
+
+#[test]
+fn init_keeps_an_existing_checks_document_and_writes_its_families() {
+    let p = Proj::empty();
+    let rule = "S001 No records\n~~~~~~~~~~~~~~~\n\n:Severity: warning\n:Families: spec\n:Forbid: RFC-\\d{4}\n:Message: m\n";
+    let without = checks("None.\n").replace("Families\n--------\n\nNone.\n\n", "");
+    p.write(
+        "docs/checks.rst",
+        &without.replace(
+            "Rules\n-----\n\nNone.\n",
+            &format!("Rules\n-----\n\n{rule}"),
+        ),
+    );
+    init_project(&p, serde_json::json!({"rfc": "docs/rfc"}));
+    let text = p.read("docs/checks.rst");
+    assert!(
+        text.contains("Families\n--------\n\n:rfc: docs/rfc\n\nSettings"),
+        "{text}"
+    );
+    assert!(text.contains("S001 No records"), "{text}");
+}
+
+fn layout_set(p: &Proj, family: &str, placement: &str) {
+    palette::ops::init::layout_set(
+        &p.ctx,
+        params(
+            p,
+            serde_json::json!({"family": family, "placement": placement, "confirmed_by_user": true}),
+        ),
+    )
+    .expect("layout_set");
+}
+
+#[test]
+fn a_move_keeps_the_families_section_in_step() {
+    let p = Proj::valid();
+    p.write("docs/checks.rst", &checks(FAMILIES));
+    layout_set(&p, "adr", "docs/decisions");
+    let text = p.read("docs/checks.rst");
+    assert!(text.contains(":adr: docs/decisions\n"), "{text}");
+    layout_set(&p, "design", "internal");
+    let text = p.read("docs/checks.rst");
+    assert!(!text.contains(":design:"), "{text}");
+    layout_set(&p, "design", "docs/design");
+    assert!(p.read("docs/checks.rst").contains(":design: docs/design\n"));
+    assert!(
+        p.lint().iter().all(|f| f.rule != "P027"),
+        "{}",
+        show(&p.lint())
+    );
+    // A section stating None. stays as it is.
+    p.write("docs/checks.rst", &checks("None.\n"));
+    layout_set(&p, "adr", "docs/adr");
+    assert!(
+        p.read("docs/checks.rst")
+            .contains("Families\n--------\n\nNone.\n")
+    );
+}
+
+#[test]
+fn moving_the_checks_document_adds_its_layout_line() {
+    let p = Proj::valid();
+    p.write("docs/checks.rst", &checks(FAMILIES));
+    assert!(!p.read("_palette/layout.rst").contains(":checks:"));
+    layout_set(&p, "checks", "docs/meta/checks.rst");
+    let layout = p.read("_palette/layout.rst");
+    assert!(
+        layout.contains(":checks: docs/meta/checks.rst\n:checker: none\n"),
+        "{layout}"
+    );
+    assert!(p.exists("docs/meta/checks.rst") && !p.exists("docs/checks.rst"));
+    assert!(p.errors().is_empty(), "{}", show(&p.errors()));
+}

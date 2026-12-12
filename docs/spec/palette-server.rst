@@ -31,8 +31,8 @@ Project
 A folder containing ``_palette/layout.rst``, or, for the check and generate
 commands and the lint tool, any folder whose documents identify their families
 (see Families and locations). Every tool takes the project's absolute path as
-``project``. The path is canonicalized and accepted only
-inside the server's project root or one of its extra roots:
+``project``. The path is canonicalized and accepted only inside the server's
+project root or one of its extra roots:
 
 - project root: ``SLATE_PROJECT_DIR``, else ``AGENT_KIT_PROJECT_DIR``, else
   ``CLAUDE_PROJECT_DIR``, else the working directory when it is plausibly a
@@ -180,32 +180,29 @@ Records and relations
   status. A record is ``Superseded`` exactly when at least one whole entry
   names it.
 - ``Amends`` is a relation of older records: ``RFC-<N> (<what changed>)`` or
-  ``ADR-<N> (<what changed>)``, one or more entries, placed after
-  ``Related``, under the same age rule as every other relation. An RFC may
-  amend an RFC or an ADR; an ADR may amend only an ADR, since an ADR decides
-  within an RFC's contract and cannot change it. No template lists the field
-  and no tool writes it. The contributing document bounds it: its
-  ``Records`` section states ``:Amends: none`` or ``:Amends: until
-  <YYYY-MM-DD>``, and a record may carry ``Amends`` only when its ``Date`` is
-  on or before that date; ``none``, a missing section or no contributing
-  document admits no record. Being a document, the cutoff is checked the same
-  way with and without a layout.
+  ``ADR-<N> (<what changed>)``, one or more entries, placed after ``Related``,
+  under the same age rule as every other relation. An RFC may amend an RFC or
+  an ADR; an ADR may amend only an ADR, since an ADR decides within an RFC's
+  contract and cannot change it. No template lists the field and no tool writes
+  it. The contributing document bounds it: its ``Records`` section states
+  ``:Amends: none`` or ``:Amends: until <YYYY-MM-DD>``, and a record may carry
+  ``Amends`` only when its ``Date`` is on or before that date; ``none``, a
+  missing section or no contributing document admits no record. Being a
+  document, the cutoff is checked the same way with and without a layout.
 - ``Accepted`` is ``none``, ``<who>`` or ``<who> (<YYYY-MM-DDTHH:MMZ>)``: the
-  person who accepted the record and when, in UTC. The contributing
-  document's ``Records`` section may state ``:Acceptance: who-and-time`` or
+  person who accepted the record and when, in UTC. The contributing document's
+  ``Records`` section may state ``:Acceptance: who-and-time`` or
   ``:Acceptance: who`` after ``Amends``; the field is optional. With
-  ``who-and-time`` the form without the parenthetical is an error; with
-  ``who`` it is not reported; without the field, a missing section or no
-  contributing document it is a warning. The setting is read the same way
-  with and without a layout. The server writes the full form on acceptance
-  whatever the setting.
+  ``who-and-time`` the form without the parenthetical is an error; with ``who``
+  it is not reported; without the field, a missing section or no contributing
+  document it is a warning. The setting is read the same way with and without a
+  layout. The server writes the full form on acceptance whatever the setting.
 - ``Implementation`` is one of ``not-started``, ``in-progress`` (work under
   way), ``partial`` (a part implemented, no work under way), ``complete``,
   ``abandoned``, ``unassessed`` (an inherited claim that has not been
   re-verified) or ``not-applicable``, followed by `` — <scope>``. Only
   ``complete`` is complete: a record whose changeset still holds edits cannot
-  be ``complete`` (P007), and promote sets it only when every edit has
-  landed.
+  be ``complete`` (P007), and promote sets it only when every edit has landed.
 - Incoming links, the dependency closure, "superseded by" (with the part when
   the supersession is partial) and "amended by" are computed.
 
@@ -217,45 +214,44 @@ written as a ``Changes`` entry is: ``design/<topic>.rst`` or
 ``spec/<topic>.rst``; ``principles.rst``, ``glossary.rst`` or
 ``contributing.rst``; or the project-relative path of another ``.rst`` file
 under the document root that lies outside every family folder, the staging
-folder and ``_palette/``, spelled as its path components are spelled on disk.
-A family document is a target wherever its family is placed, internal
-included. A ``.md`` document, a record, an index, a
-changeset, a staging document, a work document, a document outside the
-document root, a family document written by its real path, and a document
-whose mirror would land in the ``design`` or ``spec`` mirror folder or equal
-a single-file mirror are refused, each with the rule it fails. One resolution
-of a target, its maintained file and its mirror serves the parser, the tools,
-staging and promotion, so a refused target is never applied.
+folder and ``_palette/``, spelled as its path components are spelled on disk. A
+family document is a target wherever its family is placed, internal included. A
+``.md`` document, a record, an index, a changeset, a staging document, a work
+document, a document outside the document root, a family document written by
+its real path, and a document whose mirror would land in the ``design`` or
+``spec`` mirror folder or equal a single-file mirror are refused, each with the
+rule it fails. One resolution of a target, its maintained file and its mirror
+serves the parser, the tools, staging and promotion, so a refused target is
+never applied.
 
-The edits are ``Replace:``, ``Replace body:``, ``Insert after:``, ``Insert
-into:`` and ``Delete:`` against an existing section (named by its title,
-prefixed by parent titles and " / " when not unique), and ``Create:`` for a
-new design or spec document. ``Replace:`` replaces the section together with
-its subsections; the body restates the subsections that stay. ``Replace
-body:`` replaces the section's heading and body up to its first subsection, or
-to its end when it has none, and leaves the subsections in place; its body is
-one heading at the section's level, which may rename the section, followed by
-text with no further heading, and a body of the heading alone is accepted. A
-later edit names a renamed section by its new title. ``Delete:`` removes the
-section with its subsections.
+The edits are ``Replace:``, ``Replace body:``, ``Insert after:``,
+``Insert into:`` and ``Delete:`` against an existing section (named by its
+title, prefixed by parent titles and " / " when not unique), and ``Create:``
+for a new design or spec document. ``Replace:`` replaces the section together
+with its subsections; the body restates the subsections that stay.
+``Replace body:`` replaces the section's heading and body up to its first
+subsection, or to its end when it has none, and leaves the subsections in
+place; its body is one heading at the section's level, which may rename the
+section, followed by text with no further heading, and a body of the heading
+alone is accepted. A later edit names a renamed section by its new title.
+``Delete:`` removes the section with its subsections.
 
 Staging is each maintained document with the edits of every accepted record's
-changeset applied in dependency order. Changesets of draft and proposed
-records are checked, not applied. Staging is only ever generated: a staging
-document no changeset produces is reported (P008) and removed by the next
-generation. A document that belongs to no family is read when an edit names
-it and is not a palette document: no document rule applies to it or to its
-mirror, and only its edits (P007) and the links in them (P004) are checked. A
-``Changes`` entry keeps its meaning whether or not a changeset edits the
-document it names.
+changeset applied in dependency order. Changesets of draft and proposed records
+are checked, not applied. Staging is only ever generated: a staging document no
+changeset produces is reported (P008) and removed by the next generation. A
+document that belongs to no family is read when an edit names it and is not a
+palette document: no document rule applies to it or to its mirror, and only its
+edits (P007) and the links in them (P004) are checked. A ``Changes`` entry
+keeps its meaning whether or not a changeset edits the document it names.
 
-The text of an edit reads as the maintained document will read, so a link in
-an edit body is relative to the edit's target document (for ``Create:``, the
-new document's path), not to the changeset file, and it holds unchanged in
-staging and after promotion. Such a link may point at a document or a section
-that the same record's edits, or the changesets of the record's ``Depends``
-closure, create. Text outside an edit body is read from the changeset file's
-own location.
+The text of an edit reads as the maintained document will read, so a link in an
+edit body is relative to the edit's target document (for ``Create:``, the new
+document's path), not to the changeset file, and it holds unchanged in staging
+and after promotion. Such a link may point at a document or a section that the
+same record's edits, or the changesets of the record's ``Depends`` closure,
+create. Text outside an edit body is read from the changeset file's own
+location.
 
 Edit bases
 ^^^^^^^^^^
@@ -885,6 +881,24 @@ License headers in the write tools
   without ``_palette/``, finding the families from the documents. A project
   whose checks document sets no license is ``invalid_params``.
 
+Committed families in the write tools
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+``palette_init``, when its placements put a family other than ``checks`` at a
+project path, leaves a checks document at the checks placement whose
+``Families`` section lists exactly those families with their paths, in the
+layout's order: a new document, its other sections stating ``None.``, when the
+path is free, or the document there with its ``Families`` section written,
+inserted before its first section when it has none, and every other section
+kept. With every family internal it writes none.
+
+``palette_layout_set``, when the checks document's ``Families`` section lists
+families, sets the moved family's field to its new project path, adds it when
+the family leaves ``internal`` and removes it when the family becomes internal,
+in the same transaction; a section stating ``None.`` is left as it is. Moving
+the checks document itself adds a ``checks`` line to ``layout.rst``, before
+``checker``, when the layout has none.
+
 Command line
 ~~~~~~~~~~~~
 
@@ -952,8 +966,8 @@ Errors and edge cases
 Every error carries a stable ``code`` and a message that says how to fix it:
 ``invalid_params``, ``no_project_root``, ``outside_roots``, ``no_layout``,
 ``already_initialized``, ``not_found``, ``parse_error``, ``locked``,
-``invariant_violation``, ``conflict`` (the file changed between read and write),
-``io_error``.
+``invariant_violation``, ``conflict`` (the file changed between read and
+write), ``io_error``.
 
 A ``server/discover`` request that a client (the Antigravity CLI) sends before
 ``initialize`` is answered with the JSON-RPC error ``-32601 Method not found``
@@ -986,20 +1000,36 @@ Conformance
 ``cargo test`` covers every lint rule with synthetic fixtures, including the
 failures that motivated the document system (an oversized state, a status
 recorded in two files, a dependency cycle) reproduced at small scale; every
-write tool's success, dry run, and failure partway (every file unchanged);
-CRLF files; and the project resolution rules. It also covers a layout move
-refused for a stranded target, a target inside the new staging folder, a
-colliding mirror and an unreadable changeset, with changesets of each status,
-the refusal leaving every file unchanged; ``palette_record_refresh`` with and
-without the verification arguments and each refusal; and the wrapping on the
-house-style constructs (untouched bytes outside prose, the same scanned
-structure, idempotence, a write tool's one-line paragraph stored wrapped, and
-promotion of every edit kind after a reflow). The tests pass on Linux, macOS
-and Windows.
+write tool's success, dry run, and failure partway (every file unchanged); CRLF
+files; and the project resolution rules. It also covers a layout move refused
+for a stranded target, a target inside the new staging folder, a colliding
+mirror and an unreadable changeset, with changesets of each status, the refusal
+leaving every file unchanged; ``palette_record_refresh`` with and without the
+verification arguments and each refusal; and the wrapping on the house-style
+constructs (untouched bytes outside prose, the same scanned structure,
+idempotence, a write tool's one-line paragraph stored wrapped, and promotion of
+every edit kind after a reflow). It covers the graph's nodes and edges of each
+kind, its build inside a write tool, search ranking and filters, related to
+depth two, read as maintained and as staged, and summaries written, wrapped,
+refused outside the maintained families and reported stale (P026); the checks
+document's declarative rules in ``palette check``, the lint tool and the write
+gate, each P022 case, P018 to P021 with every edit check mode and the setting's
+default, the base a written edit records and the promotion it refuses; a module
+program the tests build with ``rustc``, run only under a consent that follows
+its declaration and sources and survives a rebuilt program, each failure as
+P023 with the other findings kept, a missing program as P024, the would-be text
+inside a write tool, and the ``allow``, ``revoke`` and ``check --run-modules``
+commands; the license header on created, edited, staged and indexed documents,
+P025, and the spdx tool and command with and without ``fix``; and placements
+read from the checks document without a layout, the walk past a nested
+repository, the checks document found by its title, and P027. The tests pass on
+Linux, macOS and Windows.
 
 References
 ----------
 
-- ``RFC-0003`` for the families, placement and relation rules.
-- ``shared/workflows/palette/templates/`` for the document structure the
-  server derives its checks from.
+- ``docs/rfc/``: this repository's records, from the library and the graph
+  (RFC-0001) to the committed family placements (RFC-0005). The families,
+  placement and relation rules were decided before palette had its own
+  repository, in slate-agent-kit's ``docs/rfc/``, where those records stay.
+- ``templates/`` for the document structure the server derives its checks from.

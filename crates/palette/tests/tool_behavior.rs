@@ -46,7 +46,13 @@ fn init_creates_a_lint_clean_project() {
         p.read("_palette/state.rst")
             .contains(":Updated: 2026-09-30\n")
     );
-    assert_eq!(r.files.len(), 4);
+    // The checks document lists the families placed at a project path (RFC-0006).
+    assert_eq!(r.files.len(), 5);
+    let checks = p.read("docs/checks.rst");
+    assert!(
+        checks.contains("Families\n--------\n\n:rfc: docs/rfc\n:glossary: docs/glossary.rst\n"),
+        "{checks}"
+    );
     assert!(p.errors().is_empty(), "{}", show(&p.errors()));
     let err = init::init(&p.ctx, params(&p, json!({}))).expect_err("twice");
     assert_eq!(err.code, ErrCode::AlreadyInitialized);
