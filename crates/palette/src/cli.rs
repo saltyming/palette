@@ -17,7 +17,8 @@ use crate::ops::{self, Ctx};
 use crate::project::{Roots, canonical_dir};
 use crate::vfs::DiskSource;
 
-/// `palette check <project> [--run-modules] [--edit-check <mode>]`: lints the project
+/// `palette check <project> [--run-modules] [--edit-check <mode>] [--link-check <mode>]`:
+/// lints the project
 /// and prints the findings; returns the exit code (1 on an error finding, 2 on a usage,
 /// path or load error). Modules run when the user's consent allows them, or all of
 /// them under `--run-modules`.
@@ -28,7 +29,7 @@ pub fn check_args(args: &[String]) -> i32 {
         .filter(|a| *a != "--run-modules")
         .cloned()
         .collect();
-    let a = match parse_read_args(&rest, &["edit-check"]) {
+    let a = match parse_read_args(&rest, &["edit-check", "link-check"]) {
         Ok(a) if !a.json => a,
         Ok(_) => {
             eprintln!("palette check: unknown option `--json`");
@@ -55,8 +56,21 @@ pub fn check_args(args: &[String]) -> i32 {
             return 2;
         }
     };
+    let links = match crate::tools::link_check_param(
+        a.options
+            .get("link-check")
+            .and_then(|v| v.last())
+            .map(String::as_str),
+    ) {
+        Ok(m) => m,
+        Err(e) => {
+            eprintln!("palette check: {}", e.message);
+            return 2;
+        }
+    };
     let opts = LintOptions {
         edit_check: mode,
+        link_check: links,
         modules: if run_all {
             ModuleRun::All
         } else {

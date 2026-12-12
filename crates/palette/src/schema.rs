@@ -62,9 +62,10 @@ pub const REPEATING_FIELDS: [&str; 6] = [
 /// Fields a template shows that a document may leave out, by template name: the
 /// contributing document's `Acceptance` setting (RFC-0020); the checks document's
 /// settings, a rule's alternatives, a module's defaults and the license setting.
-pub const OPTIONAL_FIELDS: [(&str, &str); 10] = [
+pub const OPTIONAL_FIELDS: [(&str, &str); 11] = [
     ("contributing", "Acceptance"),
     ("checks", "Edit check"),
+    ("checks", "Link check"),
     ("checks", "Forbid"),
     ("checks", "Require"),
     ("checks", "Values"),

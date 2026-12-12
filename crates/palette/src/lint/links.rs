@@ -6,12 +6,18 @@
 //! family document or another document under the document root): it is read from that
 //! document's folder, and its target may be a document or section that the record's
 //! own edits or its dependency closure's edits create.
+//!
+//! In the `documents` link check mode (RFC-0007) a missing target outside every place
+//! a document family occupies is not reported: the check runs over a copy that holds
+//! only the documents, and the checkout it came from is where links into the source
+//! are checked.
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use super::{Cx, Finding};
 use crate::changeset::Changeset;
+use crate::checks::LinkCheck;
 use crate::docs::Role;
 use crate::rst::{Doc, is_external, split_anchor};
 use crate::util::join_lexical;
@@ -21,6 +27,7 @@ fn parent(p: &Path) -> PathBuf {
 }
 
 pub(super) fn check(cx: &Cx, out: &mut Vec<Finding>) {
+    let documents_only = cx.checks.link_mode(cx.opts.link_check) == LinkCheck::Documents;
     for (idx, f) in cx.snap.files.iter().enumerate() {
         if matches!(f.role, Role::Staging(_)) {
             continue;
@@ -91,6 +98,9 @@ pub(super) fn check(cx: &Cx, out: &mut Vec<Finding>) {
                 .as_ref()
                 .and(state)
                 .and_then(|st| st.held_at(cx.snap, &target).map(|l| (st, l)));
+            if documents_only && held.is_none() && !cx.snap.loc.in_documents(&target) {
+                continue;
+            }
             let exists = held.is_some()
                 || cx.src.read(&target).ok().flatten().is_some()
                 || cx.src.is_dir(&target);

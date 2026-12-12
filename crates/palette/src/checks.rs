@@ -45,6 +45,30 @@ impl EditCheck {
     pub const DEFAULT: EditCheck = EditCheck::Both;
 }
 
+/// Which missing link targets rule P004 reports.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LinkCheck {
+    /// Every missing target.
+    All,
+    /// Only a missing target inside a place a document family occupies, or inside
+    /// `_palette/`: a check over a copy that holds only the documents.
+    Documents,
+}
+
+impl LinkCheck {
+    /// The mode named `s`.
+    pub fn parse(s: &str) -> Option<LinkCheck> {
+        match s.trim() {
+            "all" => Some(LinkCheck::All),
+            "documents" => Some(LinkCheck::Documents),
+            _ => None,
+        }
+    }
+
+    /// The mode in force when nothing selects one.
+    pub const DEFAULT: LinkCheck = LinkCheck::All;
+}
+
 /// What a declarative rule tests.
 #[derive(Clone, Debug)]
 pub enum RuleTest {
@@ -345,6 +369,8 @@ pub struct Checks {
     pub rel: Option<String>,
     /// The `Edit check` setting.
     pub edit_check: Option<EditCheck>,
+    /// The `Link check` setting.
+    pub link_check: Option<LinkCheck>,
     /// The declarative rules that are valid.
     pub rules: Vec<Rule>,
     /// The modules that are valid.
@@ -453,6 +479,18 @@ impl Checks {
                     f.start,
                     format!(
                         "`:Edit check:` is `{}`; the modes are both, base, sentences and off",
+                        f.value.trim()
+                    ),
+                )),
+            }
+        }
+        if let Some(f) = field(&doc.body_fields(idx), "Link check") {
+            match LinkCheck::parse(&f.value) {
+                Some(m) => self.link_check = Some(m),
+                None => self.problems.push((
+                    f.start,
+                    format!(
+                        "`:Link check:` is `{}`; the modes are all and documents",
                         f.value.trim()
                     ),
                 )),
@@ -698,6 +736,12 @@ impl Checks {
     /// default.
     pub fn mode(&self, over: Option<EditCheck>) -> EditCheck {
         over.or(self.edit_check).unwrap_or(EditCheck::DEFAULT)
+    }
+
+    /// The link check mode in force: `over` when given, else the setting, else the
+    /// default.
+    pub fn link_mode(&self, over: Option<LinkCheck>) -> LinkCheck {
+        over.or(self.link_check).unwrap_or(LinkCheck::DEFAULT)
     }
 }
 

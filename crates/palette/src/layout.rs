@@ -682,6 +682,16 @@ impl Locations {
         path.starts_with(self.palette_dir())
     }
 
+    /// Whether `path` lies in a place a document family occupies at a project path,
+    /// or inside the `_palette` folder: the places a check over the documents alone
+    /// holds.
+    pub fn in_documents(&self, path: &Path) -> bool {
+        self.is_internal(path)
+            || self.placements.iter().any(|(fam, pl)| {
+                matches!(pl, Placement::Path(_)) && path.starts_with(self.base(*fam))
+            })
+    }
+
     /// The folder whose documents a changeset may edit besides the family documents:
     /// the parent of the staging folder (`_palette/` when staging is internal).
     pub fn document_root(&self) -> PathBuf {

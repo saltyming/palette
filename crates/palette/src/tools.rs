@@ -38,13 +38,28 @@ pub fn edit_check_param(raw: Option<&str>) -> Res<Option<crate::checks::EditChec
     }
 }
 
+/// The link check mode a caller gave, or `invalid_params`.
+pub fn link_check_param(raw: Option<&str>) -> Res<Option<crate::checks::LinkCheck>> {
+    match raw.map(str::trim).filter(|s| !s.is_empty()) {
+        None => Ok(None),
+        Some(m) => crate::checks::LinkCheck::parse(m).map(Some).ok_or_else(|| {
+            PalError::invalid(format!("`link_check` is all or documents, not `{m}`"))
+        }),
+    }
+}
+
 /// `palette_lint`.
 pub fn lint(ctx: &Ctx, p: LintParams) -> Res<String> {
     let mode = edit_check_param(p.edit_check.as_deref())?;
+    let links = link_check_param(p.link_check.as_deref())?;
     let snap = load(ctx, &p.project)?;
     let an = Analysis::build(&snap);
     let paths: Vec<String> = p.paths.clone().unwrap_or_default();
-    let opts = ctx.lint_options(mode, paths.iter().map(|s| s.trim().to_string()).collect());
+    let opts = ctx.lint_options(
+        mode,
+        links,
+        paths.iter().map(|s| s.trim().to_string()).collect(),
+    );
     let mut findings = lint::run_with(&DiskSource, &snap, &an, &opts);
     if let Some(paths) = p.paths.filter(|v| !v.is_empty()) {
         let mut list: Vec<PathBuf> = Vec::new();
@@ -69,7 +84,12 @@ pub fn lint(ctx: &Ctx, p: LintParams) -> Res<String> {
 pub fn status(ctx: &Ctx, p: StatusParams) -> Res<String> {
     let snap = load(ctx, &p.project)?;
     let an = Analysis::build(&snap);
-    let findings = lint::run_with(&DiskSource, &snap, &an, &ctx.lint_options(None, Vec::new()));
+    let findings = lint::run_with(
+        &DiskSource,
+        &snap,
+        &an,
+        &ctx.lint_options(None, None, Vec::new()),
+    );
     let record = match p.record.as_deref().map(str::trim).filter(|r| !r.is_empty()) {
         Some(r) => Some(RecId::parse(r).ok_or_else(|| {
             PalError::invalid(format!("`{r}` is not a record identifier (`RFC-0001`)"))

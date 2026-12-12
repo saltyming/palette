@@ -66,10 +66,12 @@ impl Ctx {
     pub fn lint_options(
         &self,
         edit_check: Option<crate::checks::EditCheck>,
+        link_check: Option<crate::checks::LinkCheck>,
         paths: Vec<String>,
     ) -> lint::LintOptions {
         lint::LintOptions {
             edit_check,
+            link_check,
             modules: lint::ModuleRun::Consented(self.consent.clone()),
             paths,
         }
@@ -426,7 +428,12 @@ fn finish(
     let touched: Vec<String> = changes.iter().map(|(p, _, _)| rel_slash(root, p)).collect();
     let snap = Snapshot::load(&*ov, root)?;
     let an = Analysis::build(&snap);
-    let findings = lint::run_with(&*ov, &snap, &an, &ctx.lint_options(None, touched.clone()));
+    let findings = lint::run_with(
+        &*ov,
+        &snap,
+        &an,
+        &ctx.lint_options(None, None, touched.clone()),
+    );
     let blocking: Vec<&lint::Finding> = findings
         .iter()
         .filter(|f| gate && f.severity == Severity::Error && touched.contains(&f.file))
