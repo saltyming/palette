@@ -15,7 +15,7 @@ Records
 `RFC-0002 <rfc-0002-project-rules-modules-and-staging-lint.rst>`_ Project rules and modules, and a lint that keeps staging whole
   Status: Accepted. Implementation: complete.
   Depends: RFC-0001.
-  Linked from: RFC-0003 (Depends), RFC-0004 (Depends), RFC-0004 (Supersedes).
+  Linked from: RFC-0003 (Depends), RFC-0004 (Depends), RFC-0004 (Supersedes), RFC-0005 (Depends).
   Superseded by: RFC-0004 (in part: the edit check mode in force when the checks document sets none).
 
 `RFC-0003 <rfc-0003-spdx-header.rst>`_ palette writes and checks a project's SPDX header
@@ -25,6 +25,12 @@ Records
   Superseded by: none.
 
 `RFC-0004 <rfc-0004-edit-check-both-by-default.rst>`_ Edits are checked both ways by default
+  Status: Accepted. Implementation: complete.
+  Depends: RFC-0002.
+  Linked from: none.
+  Superseded by: none.
+
+`RFC-0005 <rfc-0005-committed-family-placements.rst>`_ A project commits where its committed families live, and the walk skips other repositories
   Status: Accepted. Implementation: complete.
   Depends: RFC-0002.
   Linked from: none.

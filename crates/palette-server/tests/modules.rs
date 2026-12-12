@@ -50,7 +50,7 @@ fn program_rel() -> String {
 
 fn checks_doc(timeout: &str, missing: &str) -> String {
     format!(
-        "Checks — Sample\n===============\n\n:Status: Maintained\n:Date: 2026-12-01\n\nSettings\n--------\n\nNone.\n\nRules\n-----\n\nS001 Specs name no record\n~~~~~~~~~~~~~~~~~~~~~~~~~\n\n:Severity: error\n:Families: spec\n:Forbid: \\bRFC-\\d{{4}}\\b\n:Message: No record numbers.\n\nModules\n-------\n\nfixture\n~~~~~~~\n\n:Program: {}\n:Source: module-src\n:Rules: S1\n:Timeout: {timeout}\n{missing}\nLicense\n-------\n\nNone.\n",
+        "Checks — Sample\n===============\n\n:Status: Maintained\n:Date: 2026-12-01\n\nFamilies\n--------\n\nNone.\n\nSettings\n--------\n\nNone.\n\nRules\n-----\n\nS001 Specs name no record\n~~~~~~~~~~~~~~~~~~~~~~~~~\n\n:Severity: error\n:Families: spec\n:Forbid: \\bRFC-\\d{{4}}\\b\n:Message: No record numbers.\n\nModules\n-------\n\nfixture\n~~~~~~~\n\n:Program: {}\n:Source: module-src\n:Rules: S1\n:Timeout: {timeout}\n{missing}\nLicense\n-------\n\nNone.\n",
         program_rel()
     )
 }

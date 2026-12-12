@@ -796,7 +796,7 @@ fn spdx_lists_then_fixes_missing_headers() {
     let p = Proj::valid();
     p.write(
         "docs/checks.rst",
-        "Checks — Sample\n===============\n\n:Status: Maintained\n:Date: 2026-12-01\n\nSettings\n--------\n\nNone.\n\nRules\n-----\n\nNone.\n\nModules\n-------\n\nNone.\n\nLicense\n-------\n\n:Expression: MIT\n",
+        "Checks — Sample\n===============\n\n:Status: Maintained\n:Date: 2026-12-01\n\nFamilies\n--------\n\nNone.\n\nSettings\n--------\n\nNone.\n\nRules\n-----\n\nNone.\n\nModules\n-------\n\nNone.\n\nLicense\n-------\n\n:Expression: MIT\n",
     );
     let before = p.snapshot();
     let out = bin().args(["spdx", &p.arg()]).output().expect("run");

@@ -4,6 +4,16 @@ Checks — <Project>
 :Status: Maintained
 :Date: <YYYY-MM-DD>
 
+Families
+--------
+
+:<family>: <project path>
+
+<Where each family placed at a project path lives, as layout.rst places it,
+one field per family named by its key; a checkout without _palette/ reads
+exactly these places and walks nothing else. Internal families and the checks
+document itself are not listed. With none, state None.>
+
 Settings
 --------
 

@@ -19,8 +19,55 @@ pub(super) fn check(cx: &Cx, out: &mut Vec<Finding>) {
     for (line, msg) in &ch.problems {
         out.push(Finding::at("P022", Severity::Error, &rel, *line, msg));
     }
+    committed_families(cx, &rel, out);
     declarative(cx, out);
     run_modules(cx, &rel, out);
+}
+
+/// P027: with a layout, the checks document's `Families` section and `layout.rst` place
+/// the committed families alike, so a checkout without `_palette/` checks what the
+/// author's tools check.
+fn committed_families(cx: &Cx, rel: &str, out: &mut Vec<Finding>) {
+    use crate::layout::{Family, Placement};
+    let ch = &cx.checks;
+    if cx.snap.inferred || ch.families.is_empty() {
+        return;
+    }
+    for (fam, path, line) in &ch.families {
+        let placed = cx.snap.layout.placement(*fam);
+        if placed != Placement::Path(path.clone()) {
+            out.push(Finding::at(
+                "P027",
+                Severity::Error,
+                rel,
+                *line,
+                format!(
+                    "the checks document places `{}` at `{path}` and layout.rst at `{}`; a checkout without _palette/ would check the other place, so make them agree",
+                    fam.key(),
+                    placed.text()
+                ),
+            ));
+        }
+    }
+    for fam in Family::ALL {
+        if matches!(fam, Family::Checks) || ch.families.iter().any(|(f, _, _)| *f == fam) {
+            continue;
+        }
+        if let Placement::Path(p) = cx.snap.layout.placement(fam)
+            && cx.snap.layout.placements.contains_key(&fam)
+        {
+            out.push(Finding::at(
+                "P027",
+                Severity::Warning,
+                rel,
+                ch.families_line.unwrap_or(0),
+                format!(
+                    "layout.rst places `{}` at `{p}`, which the Families section leaves out, so a checkout without _palette/ does not check it",
+                    fam.key()
+                ),
+            ));
+        }
+    }
 }
 
 fn declarative(cx: &Cx, out: &mut Vec<Finding>) {

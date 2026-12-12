@@ -29,7 +29,7 @@ fn checks(settings: &str, rules: &str, modules: &str) -> String {
         }
     };
     format!(
-        "Checks — Sample\n===============\n\n:Status: Maintained\n:Date: 2026-12-01\n\nSettings\n--------\n\n{}\nRules\n-----\n\n{}\nModules\n-------\n\n{}\nLicense\n-------\n\nNone.\n",
+        "Checks — Sample\n===============\n\n:Status: Maintained\n:Date: 2026-12-01\n\nFamilies\n--------\n\nNone.\n\nSettings\n--------\n\n{}\nRules\n-----\n\n{}\nModules\n-------\n\n{}\nLicense\n-------\n\nNone.\n",
         body(settings),
         body(rules),
         body(modules)

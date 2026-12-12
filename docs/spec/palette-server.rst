@@ -66,25 +66,35 @@ The staging folder holds the mirrors: ``<staging>/design/<topic>.rst`` and
 ``<staging>/<family>.rst`` for principles, glossary and contributing, and
 ``<staging>/<path relative to the document root>`` for any other document a
 changeset edits. Every ``.rst`` under the staging folder is a staging document.
-The document root is the folder that holds the staging folder; a project
-whose staging is internal has ``_palette/`` as its document root. A staging
-placement that contains another family's placement, or a family placed inside
-the staging folder, is an error (P012).
+The document root is the folder that holds the staging folder; a project whose
+staging is internal has ``_palette/`` as its document root. A staging placement
+that contains another family's placement, or a family placed inside the staging
+folder, is an error (P012).
 
-Without a layout, the families are inferred from the documents: every ``.rst``
-file outside ``_palette/``, ``.git``, ``target``, ``node_modules``, ``fixtures``
-and hidden folders is classified by its title and ``:Status:`` field (``RFC-NNNN:``,
-``ADR-NNNN:``, ``Changeset:``, ``Glossary —``, ``Principles —``, ``Backlog —``,
-``State —``, ``Phase N —`` in a ``phase-N`` folder, ``Deliverable N:`` in a
-``deliverables`` folder, ``:Status: Contract`` for a specification, ``:Status:
-Maintained`` with a title ending in ``design`` for a design document); a
-document whose title carries a template placeholder is skipped. The staging
-family is the folder named ``staging`` that holds a ``design`` or ``spec``
-subfolder or lies beside an inferred record, design or spec folder; its
-contents are staging documents and are never classified. Each family is placed
-where its documents were found; a family found in two places keeps the first
-and reports the second (P012); a family with no documents is internal. This is
-how a checkout without ``_palette/`` is checked.
+Without a layout, the checks document is looked for at ``docs/checks.rst``,
+else found by its title in a walk of the tree. When its ``Families`` section
+lists families, each listed family is placed where it is listed, the checks
+document where it was found, and every other family is internal; no other
+document is classified, and nothing else is walked. A staging placement that
+contains another listed family, or a listed family inside the staging folder,
+is refused as in ``layout.rst`` (P012).
+
+Otherwise the families are inferred from the documents: every ``.rst`` file
+outside ``_palette/``, ``.git``, ``target``, ``node_modules``, ``fixtures``,
+hidden folders and any folder that holds its own ``.git`` (a file, as in a
+submodule, or a folder, as in a clone), which is another project's, is
+classified by its title and ``:Status:`` field (``RFC-NNNN:``, ``ADR-NNNN:``,
+``Changeset:``, ``Glossary —``, ``Principles —``, ``Backlog —``, ``State —``,
+``Phase N —`` in a ``phase-N`` folder, ``Deliverable N:`` in a ``deliverables``
+folder, ``:Status: Contract`` for a specification, ``:Status: Maintained`` with
+a title ending in ``design`` for a design document); a document whose title
+carries a template placeholder is skipped. The staging family is the folder
+named ``staging`` that holds a ``design`` or ``spec`` subfolder or lies beside
+an inferred record, design or spec folder; its contents are staging documents
+and are never classified. Each family is placed where its documents were found;
+a family found in two places keeps the first and reports the second (P012); a
+family with no documents is internal. This is how a checkout without
+``_palette/`` is checked.
 
 The checks document
 ^^^^^^^^^^^^^^^^^^^
@@ -93,12 +103,16 @@ A fourteenth family, ``checks``, is one document, ``Checks — <Project>``, that
 declares a project's own rules. It is committed with the project:
 ``layout.rst`` may place it at a project path, and without a ``checks`` line it
 is ``docs/checks.rst``; ``internal`` is refused (P012) and a missing line is
-not reported. Without a layout it is found by its title like any family, and is
-``docs/checks.rst`` when no document has the title. It is no changeset target.
-A project without the document declares nothing.
+not reported. Without a layout it is found at ``docs/checks.rst``, else by its
+title. It is no changeset target. A project without the document declares
+nothing.
 
 Its sections, in order:
 
+- ``Families``: one field per family placed at a project path, named by the
+  family's key, its value the project path as ``layout.rst`` writes it
+  (``:rfc: docs/rfc``); internal families and the checks document itself are
+  not listed. A checkout without ``_palette/`` reads exactly these places;
 - ``Settings``: ``:Edit check:``, the mode rule P021 runs in, optional;
 - ``Rules``: one subsection per declarative rule, titled by its id and name.
   Its fields are ``Severity`` (``error`` or ``warning``), ``Families`` (the
@@ -113,7 +127,8 @@ Its sections, in order:
   itself when it is a committed script), ``Rules`` (the ids, or prefixes of the
   ids, the module may report: a reported id is allowed when it starts with an
   entry), ``Timeout`` (seconds, 1 to 600, default 30) and ``Missing`` (what to
-  tell the user when the program is not there), both optional.
+  tell the user when the program is not there), both optional;
+- ``License``: the license header its documents carry (see License headers).
 
 A section with nothing in it states ``None.``. A list field takes entries
 separated by ``;`` or ``,``.
@@ -608,6 +623,19 @@ without an entry.
   At a module's declaration: the user has not allowed it, or its declaration or
   sources changed since, saying how to allow it; or its program is missing,
   with its ``Missing`` text.
+
+Committed families
+^^^^^^^^^^^^^^^^^^
+
+``P027`` Committed families
+  With a layout: a family the checks document's ``Families`` section places at
+  another path than ``layout.rst`` does (error, at the field), and a family
+  ``layout.rst`` places at a project path that a section listing families
+  leaves out (warning, at the section's heading); a checkout without
+  ``_palette/`` would otherwise check other places than the author's tools.
+  P022 reports a ``Families`` field that names no family or the checks family,
+  says ``internal``, holds a path ``layout.rst`` would refuse, repeats a
+  family, or takes a path another listed family takes.
 
 License rule
 ^^^^^^^^^^^^

@@ -361,42 +361,7 @@ impl Layout {
                 family: None,
             });
         }
-        // Every document under the staging folder is a generated mirror, so a family
-        // placed inside it would be read, and removed, as staging. Such a staging
-        // placement is refused and reads as internal.
-        if let Some(Placed {
-            placement: Placement::Path(st),
-            line,
-        }) = placements.get(&Family::Staging).cloned()
-        {
-            let prefix = format!("{}/", st.to_ascii_lowercase());
-            let inside: Vec<(Family, String)> = placements
-                .iter()
-                .filter_map(|(fam, placed)| match &placed.placement {
-                    Placement::Path(p)
-                        if *fam != Family::Staging
-                            && p.to_ascii_lowercase().starts_with(&prefix) =>
-                    {
-                        Some((*fam, p.clone()))
-                    }
-                    _ => None,
-                })
-                .collect();
-            for (fam, p) in &inside {
-                problems.push(LayoutProblem {
-                    line,
-                    message: format!(
-                        "`staging` at `{st}` contains the placement of `{}` (`{p}`); the staging folder holds only generated mirrors, so no family is placed inside it",
-                        fam.key()
-                    ),
-                    rel: None,
-                    family: None,
-                });
-            }
-            if !inside.is_empty() {
-                placements.remove(&Family::Staging);
-            }
-        }
+        refuse_staging_overlap(&mut placements, &mut problems);
         Layout {
             placements,
             checker,
@@ -404,9 +369,60 @@ impl Layout {
         }
     }
 
+    /// The layout a checkout without `layout.rst` gets from its checks document's
+    /// `Families` section (RFC-0005): each listed family where it is listed, the
+    /// checks document where it was found, every other family internal. `None` when
+    /// there is no checks document or it lists no family.
+    fn from_checks(
+        src: &dyn FileSource,
+        root: &Path,
+        checks: &Path,
+    ) -> std::io::Result<Option<Layout>> {
+        let Some(bytes) = src.read(checks)? else {
+            return Ok(None);
+        };
+        let Ok(doc) = Doc::parse_bytes(&bytes) else {
+            return Ok(None);
+        };
+        let (listed, _) = crate::checks::families_of(&doc);
+        if listed.is_empty() {
+            return Ok(None);
+        }
+        let mut placements: BTreeMap<Family, Placed> = BTreeMap::new();
+        for (fam, path, line) in listed {
+            placements.insert(
+                fam,
+                Placed {
+                    placement: Placement::Path(path),
+                    line,
+                },
+            );
+        }
+        placements.insert(
+            Family::Checks,
+            Placed {
+                placement: Placement::Path(rel_slash(root, checks)),
+                line: 0,
+            },
+        );
+        let mut problems = Vec::new();
+        refuse_staging_overlap(&mut placements, &mut problems);
+        for p in &mut problems {
+            p.rel = Some(rel_slash(root, checks));
+        }
+        Ok(Some(Layout {
+            placements,
+            checker: None,
+            problems,
+        }))
+    }
+
     /// Infers a layout from the documents under `root` when the project has no
-    /// `layout.rst`: every `.rst` file outside `_palette/`, `.git`, `target` and
-    /// `node_modules` is classified by its title and `:Status:` field, and each family
+    /// `layout.rst`. A checks document (at its default path, else found by its title)
+    /// whose `Families` section lists families places them, and nothing else is read.
+    /// Otherwise every `.rst` file outside `_palette/`, `.git`, `target`,
+    /// `node_modules` and any folder holding its own `.git` (a nested repository) is
+    /// classified by its title and `:Status:` field, and each family
     /// is placed where its documents were found. The staging family is the folder
     /// named `staging` that holds a `design` or `spec` subfolder, or that lies beside
     /// a folder where records, design or spec documents were found; nothing inside it
@@ -416,11 +432,31 @@ impl Layout {
     /// placeholder) and anything under a `fixtures` folder are not project documents
     /// and are skipped.
     pub fn infer(src: &dyn FileSource, root: &Path) -> std::io::Result<Layout> {
+        // A checks document that lists the committed families places them, and nothing
+        // is walked (RFC-0005).
+        let default_checks = Family::CHECKS_DEFAULT
+            .split('/')
+            .fold(root.to_path_buf(), |a, c| a.join(c));
+        if let Some(l) = Layout::from_checks(src, root, &default_checks)? {
+            return Ok(l);
+        }
         let mut found: BTreeMap<Family, (String, String)> = BTreeMap::new();
         let mut problems = Vec::new();
         let mut files: Vec<PathBuf> = Vec::new();
         let mut staging_dirs: Vec<PathBuf> = Vec::new();
         walk(src, root, &mut files, &mut staging_dirs)?;
+        if src.read(&default_checks)?.is_none() {
+            for f in &files {
+                let titled = src
+                    .read(f)?
+                    .and_then(|b| Doc::parse_bytes(&b).ok())
+                    .and_then(|d| d.title().map(|t| t.title.starts_with("Checks — ")))
+                    .unwrap_or(false);
+                if titled && let Some(l) = Layout::from_checks(src, root, f)? {
+                    return Ok(l);
+                }
+            }
+        }
         let under = |p: &Path, dirs: &[PathBuf]| dirs.iter().any(|d| p.starts_with(d));
         // Everything outside a folder named `staging` first: whether such a folder is
         // the staging family can depend on where the records were found.
@@ -512,6 +548,47 @@ impl Layout {
                 .into_iter()
                 .map(|f| (f, self.placement(f)))
                 .collect(),
+        }
+    }
+}
+
+/// Every document under the staging folder is a generated mirror, so a family placed
+/// inside it would be read, and removed, as staging. Such a staging placement is
+/// refused and reads as internal.
+fn refuse_staging_overlap(
+    placements: &mut BTreeMap<Family, Placed>,
+    problems: &mut Vec<LayoutProblem>,
+) {
+    if let Some(Placed {
+        placement: Placement::Path(st),
+        line,
+    }) = placements.get(&Family::Staging).cloned()
+    {
+        let prefix = format!("{}/", st.to_ascii_lowercase());
+        let inside: Vec<(Family, String)> = placements
+            .iter()
+            .filter_map(|(fam, placed)| match &placed.placement {
+                Placement::Path(p)
+                    if *fam != Family::Staging && p.to_ascii_lowercase().starts_with(&prefix) =>
+                {
+                    Some((*fam, p.clone()))
+                }
+                _ => None,
+            })
+            .collect();
+        for (fam, p) in &inside {
+            problems.push(LayoutProblem {
+                line,
+                message: format!(
+                    "`staging` at `{st}` contains the placement of `{}` (`{p}`); the staging folder holds only generated mirrors, so no family is placed inside it",
+                    fam.key()
+                ),
+                rel: None,
+                family: None,
+            });
+        }
+        if !inside.is_empty() {
+            placements.remove(&Family::Staging);
         }
     }
 }
@@ -972,6 +1049,12 @@ fn walk(
             // A linked folder may lead outside the project or into an excluded tree.
             let linked = std::fs::symlink_metadata(&p).is_ok_and(|m| m.file_type().is_symlink());
             if SKIPPED_DIRS.contains(&e.name.as_str()) || e.name.starts_with('.') || linked {
+                continue;
+            }
+            // A folder that is its own repository (a submodule, whose `.git` is a file,
+            // or a clone) holds another project's documents (RFC-0005).
+            let git = p.join(".git");
+            if src.is_dir(&git) || src.read(&git)?.is_some() {
                 continue;
             }
             if e.name == Family::Staging.key() {

@@ -14,7 +14,7 @@ const HEADER: &str = ".. SPDX-License-Identifier: GPL-2.0-only OR CC-BY-4.0\n\n"
 
 fn checks(license: &str) -> String {
     format!(
-        "Checks — Sample\n===============\n\n:Status: Maintained\n:Date: 2026-12-01\n\nSettings\n--------\n\nNone.\n\nRules\n-----\n\nNone.\n\nModules\n-------\n\nNone.\n\nLicense\n-------\n\n{license}"
+        "Checks — Sample\n===============\n\n:Status: Maintained\n:Date: 2026-12-01\n\nFamilies\n--------\n\nNone.\n\nSettings\n--------\n\nNone.\n\nRules\n-----\n\nNone.\n\nModules\n-------\n\nNone.\n\nLicense\n-------\n\n{license}"
     )
 }
 

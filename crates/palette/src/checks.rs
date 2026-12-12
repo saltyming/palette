@@ -189,6 +189,73 @@ pub fn valid_expression(expr: &str) -> Result<(), String> {
     }
 }
 
+/// Families with their project paths and the 0-based line of each field.
+pub type Placements = Vec<(Family, String, usize)>;
+/// Problems of a declaration: `(0-based line, message)`.
+pub type Problems = Vec<(usize, String)>;
+
+/// The families the checks document's `Families` section places, each with its project
+/// path and the 0-based line of its field, and the problems of the section's other
+/// fields, for P022. A field naming no family, the checks family, `internal`, a path a
+/// layout would refuse, or a path another listed family already takes is a problem.
+pub fn families_of(doc: &Doc) -> (Placements, Problems) {
+    let mut out: Vec<(Family, String, usize)> = Vec::new();
+    let mut problems = Vec::new();
+    let Some((idx, _)) = doc
+        .headings_at(2)
+        .find(|(_, h)| h.title.trim() == "Families")
+    else {
+        return (out, problems);
+    };
+    for f in doc.body_fields(idx) {
+        let key = f.name.trim();
+        let value = f.value.trim().trim_matches('`').trim();
+        let Some(fam) = Family::from_key(key).filter(|fam| *fam != Family::Checks) else {
+            problems.push((
+                f.start,
+                format!("`{key}` is not a family the Families section places; list rfc, adr, changeset, staging, design, spec, principles, glossary, contributing, backlog, phase, deliverable or state"),
+            ));
+            continue;
+        };
+        if value == "internal" {
+            problems.push((
+                f.start,
+                format!("`{key}` is internal, so a checkout does not have it; list only families placed at a project path"),
+            ));
+            continue;
+        }
+        let path = match crate::layout::normalize_path(value, fam) {
+            Ok(p) => p,
+            Err(m) => {
+                problems.push((f.start, format!("`{key}`: {m}")));
+                continue;
+            }
+        };
+        let shared_ok = |a: Family, b: Family| {
+            matches!(
+                (a, b),
+                (Family::Phase, Family::Deliverable) | (Family::Deliverable, Family::Phase)
+            )
+        };
+        if let Some((other, _, _)) = out
+            .iter()
+            .find(|(o, p, _)| *p == path && !shared_ok(*o, fam))
+        {
+            problems.push((
+                f.start,
+                format!("`{key}` and `{}` are both placed at `{path}`", other.key()),
+            ));
+            continue;
+        }
+        if out.iter().any(|(o, _, _)| *o == fam) {
+            problems.push((f.start, format!("`{key}` is listed twice")));
+            continue;
+        }
+        out.push((fam, path, f.start));
+    }
+    (out, problems)
+}
+
 /// The checks document as read.
 #[derive(Clone, Debug, Default)]
 pub struct Checks {
@@ -202,6 +269,10 @@ pub struct Checks {
     pub modules: Vec<Module>,
     /// The license setting, when it is valid and names an expression.
     pub license: Option<License>,
+    /// The families the `Families` section places, with each field's line.
+    pub families: Vec<(Family, String, usize)>,
+    /// The line of the `Families` heading, when the section exists.
+    pub families_line: Option<usize>,
     /// What is wrong with the declarations: `(0-based line, message)`, for P022.
     pub problems: Vec<(usize, String)>,
 }
@@ -265,6 +336,13 @@ impl Checks {
         let Some(doc) = &f.doc else {
             return out;
         };
+        let (families, problems) = families_of(doc);
+        out.families = families;
+        out.problems.extend(problems);
+        out.families_line = doc
+            .headings_at(2)
+            .find(|(_, h)| h.title.trim() == "Families")
+            .map(|(_, h)| h.line);
         for (idx, h) in doc.headings_at(2) {
             match h.title.trim() {
                 "Settings" => out.settings(doc, idx),
