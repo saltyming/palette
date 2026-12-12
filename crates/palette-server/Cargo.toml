@@ -1,6 +1,6 @@
 [package]
 name = "palette-server"
-version = "26.10.2"
+version = "26.12.0"
 edition = "2024"
 license = "MIT"
 description = "The palette MCP server and command line"
