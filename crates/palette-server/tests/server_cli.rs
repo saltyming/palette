@@ -98,6 +98,36 @@ fn read_only_tools_come_from_the_annotations() {
 }
 
 #[test]
+fn check_takes_a_link_check_mode() {
+    let p = Proj::valid();
+    p.replace(
+        "docs/design/overview.rst",
+        "The specification is in `the thing spec <../spec/thing.rst>`_.",
+        "The source is `the source <../../src/missing.rs>`_.",
+    );
+    let run = |extra: &[&str]| {
+        bin()
+            .arg("check")
+            .arg(&p.root)
+            .args(extra)
+            .output()
+            .expect("run")
+    };
+    let all = run(&[]);
+    assert_eq!(all.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&all.stdout).contains("error P004"));
+    let documents = run(&["--link-check", "documents"]);
+    assert_eq!(
+        documents.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&documents.stdout)
+    );
+    assert_eq!(run(&["--link-check", "all"]).status.code(), Some(1));
+    assert_eq!(run(&["--link-check", "never"]).status.code(), Some(2));
+}
+
+#[test]
 fn check_exit_codes() {
     let p = Proj::valid();
     let ok = bin().arg("check").arg(&p.root).output().expect("run");

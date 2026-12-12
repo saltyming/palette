@@ -26,7 +26,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use crate::changeset::{self, Changeset, RecordState, StagingPlan};
-use crate::checks::{Checks, EditCheck};
+use crate::checks::{Checks, EditCheck, LinkCheck};
 use crate::docs::{DocFile, Snapshot};
 use crate::records::{RecId, Records};
 use crate::vfs::FileSource;
@@ -177,6 +177,8 @@ pub enum ModuleRun {
 pub struct LintOptions {
     /// The edit check mode, over the checks document's setting.
     pub edit_check: Option<EditCheck>,
+    /// The link check mode, over the checks document's setting.
+    pub link_check: Option<LinkCheck>,
     /// Which modules run.
     pub modules: ModuleRun,
     /// The project-relative paths being checked, passed to modules; empty for all.
@@ -184,11 +186,12 @@ pub struct LintOptions {
 }
 
 impl Default for LintOptions {
-    /// The setting's edit check mode, and no module run: each declared module is
-    /// reported as not run.
+    /// The setting's edit and link check modes, and no module run: each declared
+    /// module is reported as not run.
     fn default() -> LintOptions {
         LintOptions {
             edit_check: None,
+            link_check: None,
             modules: ModuleRun::Consented(None),
             paths: Vec::new(),
         }

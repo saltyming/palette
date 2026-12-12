@@ -87,6 +87,7 @@ fn allow(p: &Proj) {
 fn lint(p: &Proj, run: ModuleRun) -> Vec<Finding> {
     p.lint_with(&LintOptions {
         edit_check: None,
+        link_check: None,
         modules: run,
         paths: Vec::new(),
     })

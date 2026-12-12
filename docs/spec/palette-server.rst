@@ -113,7 +113,8 @@ Its sections, in order:
   family's key, its value the project path as ``layout.rst`` writes it
   (``:rfc: docs/rfc``); internal families and the checks document itself are
   not listed. A checkout without ``_palette/`` reads exactly these places;
-- ``Settings``: ``:Edit check:``, the mode rule P021 runs in, optional;
+- ``Settings``: ``:Edit check:``, the mode rule P021 runs in, and
+  ``:Link check:``, the mode rule P004 runs in, each optional;
 - ``Rules``: one subsection per declarative rule, titled by its id and name.
   Its fields are ``Severity`` (``error`` or ``warning``), ``Families`` (the
   family keys it reads), ``Forbid`` (a regular expression no prose line of
@@ -606,7 +607,7 @@ without an entry.
   ``Values`` without ``Require``; a module declared twice, whose ``Program`` or
   a ``Source`` entry is not project-relative, which declares no rule id or one
   beginning with ``P``, or whose ``Timeout`` is not 1 to 600 seconds; an
-  unknown ``Edit check`` mode.
+  unknown ``Edit check`` or ``Link check`` mode.
 
 ``P023`` Module failure (error)
   At a module's declaration: it did not start, exited nonzero (with the end of
@@ -647,6 +648,25 @@ parse as an SPDX license expression, a family that does not exist, ``Indexes``
 other than ``yes`` or ``no``, and ``Families`` or ``Indexes`` without
 ``Expression``; no header is then asked for.
 
+Link check modes
+^^^^^^^^^^^^^^^^
+
+Rule P004 runs in one of two modes. ``all`` reports every finding the rule
+lists. ``documents`` does not report a link whose target is missing when that
+target lies outside every place a document family occupies: the folder or file
+of each family the layout, or else the checks document's ``Families`` section,
+places at a project path, and ``_palette/`` when the project has one. A missing
+target inside those places, a missing anchor in a document, a link that leaves
+the file system root and a link from a document under a project path into
+``_palette/`` are reported in both modes.
+
+The mode is the lint tool's ``link_check`` input or
+``palette check --link-check`` when given, else the checks document's
+``:Link check:``, else ``all``; a write tool's lint gate uses the setting, else
+``all``. A check over a copy that holds only the documents, such as a build
+step that stages its declared inputs, runs in ``documents``, while a checkout
+checks every link.
+
 Read tools
 ~~~~~~~~~~
 
@@ -654,7 +674,9 @@ Read tools change nothing and carry the MCP read-only annotation.
 ``palette --read-only-tools`` prints their names, one per line.
 
 ``palette_lint``
-  Input: ``project``; optional ``paths``. Output: the findings, errors first.
+  Input: ``project``; optional ``paths``, ``edit_check`` (the mode of rule
+  P021) and ``link_check`` (the mode of rule P004). Output: the findings,
+  errors first.
 
 ``palette_status``
   Input: ``project``; optional ``record``. Without ``record``: every phase with
@@ -909,7 +931,8 @@ Command line
   runs the project's modules the consent file allows; ``--run-modules`` runs
   every declared module, for a project's own build and CI, where running the
   project's code is the act already under way. ``--edit-check <mode>`` selects
-  the mode of rule P021 for the run.
+  the mode of rule P021 for the run, and ``--link-check <mode>`` the mode of
+  rule P004.
 - ``palette allow <project> <module>`` records the user's consent to run the
   module as its declaration and sources are now, replacing an earlier entry,
   and prints the declaration, the source paths, their digest and the consent
@@ -1020,9 +1043,10 @@ its declaration and sources and survives a rebuilt program, each failure as
 P023 with the other findings kept, a missing program as P024, the would-be text
 inside a write tool, and the ``allow``, ``revoke`` and ``check --run-modules``
 commands; the license header on created, edited, staged and indexed documents,
-P025, and the spdx tool and command with and without ``fix``; and placements
-read from the checks document without a layout, the walk past a nested
-repository, the checks document found by its title, and P027. The tests pass on
+P025, and the spdx tool and command with and without ``fix``; placements read
+from the checks document without a layout, the walk past a nested repository,
+the checks document found by its title, and P027; and P004 in each link check
+mode, with the setting, its overrides and an unknown mode. The tests pass on
 Linux, macOS and Windows.
 
 References

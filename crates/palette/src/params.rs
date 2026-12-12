@@ -58,6 +58,8 @@ pub struct LintParams {
     pub paths: Option<Vec<String>>,
     /// How rule P021 checks changeset edits for this call: both, base, sentences or off; the checks document's `Edit check` setting, else both, when omitted.
     pub edit_check: Option<String>,
+    /// Which missing link targets rule P004 reports for this call: all, or documents (only targets inside the places the document families occupy, for a check over a copy that holds only the documents); the checks document's `Link check` setting, else all, when omitted.
+    pub link_check: Option<String>,
 }
 
 /// Input of `palette_status`.

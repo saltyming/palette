@@ -56,6 +56,7 @@ fn usage() -> i32 {
     eprintln!(
         "       palette check <project> [--run-modules] [--edit-check both|base|sentences|off]"
     );
+    eprintln!("                                [--link-check all|documents]");
     eprintln!(
         "                                print lint findings; exit 1 on an error (needs no _palette/)"
     );

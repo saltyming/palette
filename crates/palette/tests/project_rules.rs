@@ -41,6 +41,7 @@ const S001: &str = "S001 Specs name no record\n~~~~~~~~~~~~~~~~~~~~~~~~~\n\n:Sev
 fn opts(mode: Option<EditCheck>) -> LintOptions {
     LintOptions {
         edit_check: mode,
+        link_check: None,
         modules: ModuleRun::Consented(None),
         paths: Vec::new(),
     }
