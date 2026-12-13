@@ -26,7 +26,11 @@ fn parent(p: &Path) -> PathBuf {
     p.parent().map(Path::to_path_buf).unwrap_or_default()
 }
 
-pub(super) fn check(cx: &Cx, out: &mut Vec<Finding>) {
+pub(super) fn check(
+    cx: &Cx,
+    states: &super::States<impl std::borrow::Borrow<crate::text::Source>>,
+    out: &mut Vec<Finding>,
+) {
     let documents_only = cx.checks.link_mode(cx.opts.link_check) == LinkCheck::Documents;
     for (idx, f) in cx.snap.files.iter().enumerate() {
         if matches!(f.role, Role::Staging(_)) {
@@ -46,7 +50,7 @@ pub(super) fn check(cx: &Cx, out: &mut Vec<Finding>) {
             if cx.an.sets.get(&id)?.file != idx {
                 return None;
             }
-            cx.an.states.get(&id)
+            states.get(&id)
         });
         // Deliverable links in backlog items belong to P013.
         let mut skip_lines: BTreeSet<usize> = BTreeSet::new();

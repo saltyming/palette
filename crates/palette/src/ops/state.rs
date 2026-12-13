@@ -7,7 +7,7 @@
 
 use std::path::{Path, PathBuf};
 
-use super::{Ctx, Session, WriteResult, run_write};
+use super::{Ctx, Session, WriteResult, run_tool};
 use crate::edit;
 use crate::errors::{PalError, Res};
 use crate::layout::Family;
@@ -103,7 +103,7 @@ fn decision_lines(n: u32, text: &str, source: &str, today: &str, target: &str) -
 
 /// `palette_state_record`.
 pub fn state_record(ctx: &Ctx, p: StateRecordParams) -> Res<WriteResult> {
-    run_write(ctx, &p.project, p.dry_run.unwrap_or(false), |s| {
+    run_tool(ctx, &p.project, p.dry_run.unwrap_or(false), |s| {
         let (path, mut src, st) = load(s)?;
         let rel = s.rel(&path);
         let text = strip_period(&p.text);
@@ -201,7 +201,7 @@ fn written_link(s: &Session<'_, '_>, from_dir: &Path, written: &str) -> Res<Stri
 
 /// `palette_state_resolve`.
 pub fn state_resolve(ctx: &Ctx, p: StateResolveParams) -> Res<WriteResult> {
-    run_write(ctx, &p.project, p.dry_run.unwrap_or(false), |s| {
+    run_tool(ctx, &p.project, p.dry_run.unwrap_or(false), |s| {
         let (path, mut src, st) = load(s)?;
         let rel = s.rel(&path);
         let id = p.id.trim();

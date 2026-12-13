@@ -8,7 +8,7 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use super::{Ctx, Session, WriteResult, run_init, run_write};
+use super::{Ctx, Session, WriteResult, run_init, run_tool};
 use crate::changeset::Changeset;
 use crate::docs::{DocFile, Role};
 use crate::edit;
@@ -245,7 +245,7 @@ pub fn layout_set(ctx: &Ctx, p: LayoutSetParams) -> Res<WriteResult> {
     } else {
         Placement::Path(normalize_path(&value, fam).map_err(PalError::invalid)?)
     };
-    run_write(ctx, &p.project, p.dry_run.unwrap_or(false), |s| {
+    run_tool(ctx, &p.project, p.dry_run.unwrap_or(false), |s| {
         move_family(s, fam, placement)
     })
 }

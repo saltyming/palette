@@ -9,7 +9,7 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
-use super::{Ctx, Session, WriteResult, run_write};
+use super::{Ctx, Session, WriteResult, run_tool};
 use crate::changeset::{self, Changeset, Edit, EditKind};
 use crate::edit;
 use crate::errors::{PalError, Res};
@@ -182,7 +182,7 @@ fn mark_superseded(s: &mut Session<'_, '_>, older: RecId) -> Res<()> {
 
 /// `palette_record_create`.
 pub fn record_create(ctx: &Ctx, p: RecordCreateParams) -> Res<WriteResult> {
-    run_write(ctx, &p.project, p.dry_run.unwrap_or(false), |s| {
+    run_tool(ctx, &p.project, p.dry_run.unwrap_or(false), |s| {
         let kind = RecordKind::parse(p.kind.trim())
             .ok_or_else(|| PalError::invalid("kind must be `rfc` or `adr`"))?;
         let schema = schemas()
@@ -341,7 +341,7 @@ fn check_status_move(from: &str, to: &str) -> Res<()> {
 
 /// `palette_record_update`.
 pub fn record_update(ctx: &Ctx, p: RecordUpdateParams) -> Res<WriteResult> {
-    run_write(ctx, &p.project, p.dry_run.unwrap_or(false), |s| {
+    run_tool(ctx, &p.project, p.dry_run.unwrap_or(false), |s| {
         let (id, rec) = find_record(s, &p.record)?;
         let path = s.snap.files[rec.file].path.clone();
         let rel = s.rel(&path);
@@ -550,7 +550,9 @@ fn trim_trailing_blank(src: &mut Source) {
 
 /// `palette_changeset_edit`.
 pub fn changeset_edit(ctx: &Ctx, p: ChangesetEditParams) -> Res<WriteResult> {
-    run_write(ctx, &p.project, p.dry_run.unwrap_or(false), |s| {
+    let requested = RecId::parse(&p.record).map_or(super::States::None, super::States::One);
+    let dry_run = p.dry_run.unwrap_or(false);
+    super::transaction(ctx, &p.project, dry_run, true, true, requested, |s| {
         let (id, rec) = find_record(s, &p.record)?;
         let status = rec.status.clone().unwrap_or_default();
         if !changeset::is_checked_status(&status) {
@@ -743,7 +745,7 @@ fn ensure_date(src: &mut Source, today: &str) {
 
 /// `palette_changeset_promote`.
 pub fn changeset_promote(ctx: &Ctx, p: ChangesetPromoteParams) -> Res<WriteResult> {
-    run_write(ctx, &p.project, p.dry_run.unwrap_or(false), |s| {
+    run_tool(ctx, &p.project, p.dry_run.unwrap_or(false), |s| {
         let (id, rec) = find_record(s, &p.record)?;
         let status = rec.status.clone().unwrap_or_default();
         let rec_file = rec.file;
@@ -974,7 +976,7 @@ fn refresh_verification(p: &RecordRefreshParams) -> Res<Option<(String, String)>
 /// brought in line with the documents, and `Verification` is written when a kind and a
 /// note are given. `Revised` and `Accepted` record events and are never written here.
 pub fn record_refresh(ctx: &Ctx, p: RecordRefreshParams) -> Res<WriteResult> {
-    run_write(ctx, &p.project, p.dry_run.unwrap_or(false), |s| {
+    run_tool(ctx, &p.project, p.dry_run.unwrap_or(false), |s| {
         let (id, rec) = find_record(s, &p.record)?;
         let status = rec.status.clone().unwrap_or_default();
         if matches!(status.as_str(), "Draft" | "Proposed") {

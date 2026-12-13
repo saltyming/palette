@@ -20,11 +20,15 @@ use crate::rst::{Doc, Kind, is_field_start, is_item_start, mask_inline_literals}
 use crate::text::Source;
 use crate::util::re;
 
-pub(super) fn check(cx: &Cx, out: &mut Vec<Finding>) {
+pub(super) fn check(
+    cx: &Cx,
+    states: &super::States<impl std::borrow::Borrow<crate::text::Source>>,
+    out: &mut Vec<Finding>,
+) {
     markers(cx, out);
     missing_changesets(cx, out);
     dead_changesets(cx, out);
-    edit_check(cx, out);
+    edit_check(cx, states, out);
 }
 
 static MARKER_RE: LazyLock<Regex> = LazyLock::new(|| re(r"(?i)\bnot\s+yet\s+implemented\b"));
@@ -251,7 +255,11 @@ fn dropped(src: &Source, cs: &Doc, e: &Edit) -> Option<(Vec<String>, String)> {
 }
 
 /// P021: an edit that removes text and no longer fits its target, by the mode in force.
-fn edit_check(cx: &Cx, out: &mut Vec<Finding>) {
+fn edit_check(
+    cx: &Cx,
+    states: &super::States<impl std::borrow::Borrow<crate::text::Source>>,
+    out: &mut Vec<Finding>,
+) {
     let mode = cx.checks.mode(cx.opts.edit_check);
     if mode == EditCheck::Off {
         return;
@@ -268,7 +276,7 @@ fn edit_check(cx: &Cx, out: &mut Vec<Finding>) {
         }
         let f = &cx.snap.files[cs.file];
         let Some(cs_doc) = &f.doc else { continue };
-        let state = cx.an.states.get(id);
+        let state = states.get(id);
         for de in &cs.docs {
             let Some(target) = &de.target else { continue };
             let mut src: Option<Source> = match state {

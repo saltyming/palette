@@ -12,7 +12,7 @@
 use std::path::PathBuf;
 
 use crate::docs::Snapshot;
-use crate::lint::{self, Analysis, LintOptions, ModuleRun, Severity};
+use crate::lint::{self, LintOptions, ModuleRun, Severity};
 use crate::ops::{self, Ctx};
 use crate::project::{Roots, canonical_dir};
 use crate::vfs::DiskSource;
@@ -110,8 +110,7 @@ fn check_with(project: &str, opts: &LintOptions) -> i32 {
             return 2;
         }
     };
-    let an = Analysis::build(&snap);
-    let findings = lint::run_with(&DiskSource, &snap, &an, opts);
+    let (_, findings) = lint::analyze(&DiskSource, &snap, opts);
     print!("{}", lint::to_text(&findings));
     i32::from(findings.iter().any(|f| f.severity == Severity::Error))
 }

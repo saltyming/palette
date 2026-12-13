@@ -11,12 +11,20 @@ use crate::generated;
 use crate::records::Records;
 use crate::util::rel_slash;
 
-pub(super) fn check(cx: &Cx, out: &mut Vec<Finding>) {
-    changesets(cx, out);
+pub(super) fn check(
+    cx: &Cx,
+    states: &super::States<impl std::borrow::Borrow<crate::text::Source>>,
+    out: &mut Vec<Finding>,
+) {
+    changesets(cx, states, out);
     generated_files(cx, out);
 }
 
-fn changesets(cx: &Cx, out: &mut Vec<Finding>) {
+fn changesets(
+    cx: &Cx,
+    states: &super::States<impl std::borrow::Borrow<crate::text::Source>>,
+    out: &mut Vec<Finding>,
+) {
     let recs = &cx.an.records;
     for (i, f) in cx.snap.files.iter().enumerate() {
         if f.role != Role::Changeset {
@@ -46,7 +54,7 @@ fn changesets(cx: &Cx, out: &mut Vec<Finding>) {
             Some(_) => {}
         }
     }
-    for fail in changeset::check_resolution(recs, &cx.an.states) {
+    for fail in changeset::resolution_failures(recs, states) {
         out.push(Finding::error(
             "P007",
             &cx.snap.files[fail.file],
@@ -57,7 +65,7 @@ fn changesets(cx: &Cx, out: &mut Vec<Finding>) {
             ),
         ));
     }
-    for (a, b, doc, target) in changeset::find_conflicts(recs, &cx.an.sets) {
+    for (a, b, doc, target) in changeset::conflicts(recs, &cx.an.sets, &cx.deps) {
         // Report on both changesets, so the write that introduces the conflict is the one refused.
         for (mine, other) in [(a, b), (b, a)] {
             let Some(cs) = cx.an.sets.get(&mine) else {

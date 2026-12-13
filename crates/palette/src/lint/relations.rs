@@ -26,9 +26,13 @@ use crate::rst::Doc;
 use crate::util::is_iso_date;
 use crate::util::{same_path_nocase, starts_with_nocase};
 
-pub(super) fn check(cx: &Cx, out: &mut Vec<Finding>) {
+pub(super) fn check(
+    cx: &Cx,
+    states: &super::States<impl std::borrow::Borrow<crate::text::Source>>,
+    out: &mut Vec<Finding>,
+) {
     relations(cx, out);
-    changes(cx, out);
+    changes(cx, states, out);
 }
 
 fn relations(cx: &Cx, out: &mut Vec<Finding>) {
@@ -112,7 +116,7 @@ fn relations(cx: &Cx, out: &mut Vec<Finding>) {
         for e in &listed {
             let via = listed
                 .iter()
-                .find(|o| o.id != e.id && recs.closure(o.id).contains(&e.id));
+                .find(|o| o.id != e.id && cx.deps.contains(o.id, e.id));
             let states_direct = e
                 .note
                 .as_deref()
@@ -244,7 +248,11 @@ fn created_titles(cs: &Changeset, cs_doc: &crate::rst::Doc, doc_path: &str) -> B
     out
 }
 
-fn changes(cx: &Cx, out: &mut Vec<Finding>) {
+fn changes(
+    cx: &Cx,
+    states: &super::States<impl std::borrow::Borrow<crate::text::Source>>,
+    out: &mut Vec<Finding>,
+) {
     for r in &cx.an.records.list {
         if r.changes.is_empty() {
             continue;
@@ -272,7 +280,7 @@ fn changes(cx: &Cx, out: &mut Vec<Finding>) {
         }
         let id = Records::id_of(r);
         let own = id.and_then(|id| cx.an.sets.get(&id));
-        let state = id.and_then(|id| cx.an.states.get(&id));
+        let state = id.and_then(|id| states.get(&id));
         for c in &r.changes {
             // Other project documents are checked on disk alone, since what changes in
             // them is free text; principles, glossary and contributing need their
