@@ -15,8 +15,8 @@ Records
 `RFC-0002 <rfc-0002-project-rules-modules-and-staging-lint.rst>`_ Project rules and modules, and a lint that keeps staging whole
   Status: Accepted. Implementation: complete.
   Depends: RFC-0001.
-  Linked from: RFC-0003 (Depends), RFC-0004 (Depends), RFC-0004 (Supersedes), RFC-0005 (Depends), RFC-0007 (Depends).
-  Superseded by: RFC-0004 (in part: the edit check mode in force when the checks document sets none).
+  Linked from: RFC-0003 (Depends), RFC-0004 (Depends), RFC-0004 (Supersedes), RFC-0005 (Depends), RFC-0007 (Depends), RFC-0008 (Depends), RFC-0008 (Supersedes).
+  Superseded by: RFC-0004 (in part: the edit check mode in force when the checks document sets none), RFC-0008 (in part: a Forbid rule matching each line of prose alone).
 
 `RFC-0003 <rfc-0003-spdx-header.rst>`_ palette writes and checks a project's SPDX header
   Status: Accepted. Implementation: complete.
@@ -43,6 +43,12 @@ Records
   Superseded by: none.
 
 `RFC-0007 <rfc-0007-link-check-modes.rst>`_ A check can leave links outside the documents unchecked
+  Status: Accepted. Implementation: complete.
+  Depends: RFC-0002.
+  Linked from: none.
+  Superseded by: none.
+
+`RFC-0008 <rfc-0008-forbid-reads-joined-prose-blocks.rst>`_ A forbid rule reads a block of prose with its lines joined
   Status: Accepted. Implementation: complete.
   Depends: RFC-0002.
   Linked from: none.

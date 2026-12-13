@@ -70,6 +70,23 @@ fn committed_families(cx: &Cx, rel: &str, out: &mut Vec<Finding>) {
     }
 }
 
+/// The lines `lines` of `doc`, each with its leading and trailing whitespace removed,
+/// joined by one space, with the offset in the joined text where each line begins: a
+/// forbid pattern reads a block of prose this way, so a phrase a line break splits
+/// matches as it would on one line.
+fn joined(doc: &crate::rst::Doc, lines: std::ops::Range<usize>) -> (String, Vec<usize>) {
+    let mut text = String::new();
+    let mut starts = Vec::with_capacity(lines.len());
+    for i in lines {
+        if !starts.is_empty() {
+            text.push(' ');
+        }
+        starts.push(text.len());
+        text.push_str(doc.src.text(i).trim());
+    }
+    (text, starts)
+}
+
 fn declarative(cx: &Cx, out: &mut Vec<Finding>) {
     for rule in &cx.checks.rules {
         for f in &cx.snap.files {
@@ -80,16 +97,15 @@ fn declarative(cx: &Cx, out: &mut Vec<Finding>) {
             let Some(doc) = &f.doc else { continue };
             match &rule.test {
                 RuleTest::Forbid(re) => {
-                    for i in 0..doc.src.len() {
-                        if !doc.is_prose(i) {
-                            continue;
-                        }
-                        if let Some(m) = re.find(doc.src.text(i)) {
+                    for block in doc.prose_blocks() {
+                        let (text, starts) = joined(doc, block.clone());
+                        for m in re.find_iter(&text) {
+                            let at = starts.partition_point(|&s| s <= m.start()) - 1;
                             out.push(Finding::at(
                                 &rule.id,
                                 rule.severity,
                                 &f.rel,
-                                i,
+                                block.start + at,
                                 format!("{} (`{}`)", rule.message, m.as_str()),
                             ));
                         }

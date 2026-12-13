@@ -117,11 +117,12 @@ Its sections, in order:
   ``:Link check:``, the mode rule P004 runs in, each optional;
 - ``Rules``: one subsection per declarative rule, titled by its id and name.
   Its fields are ``Severity`` (``error`` or ``warning``), ``Families`` (the
-  family keys it reads), ``Forbid`` (a regular expression no prose line of
-  those documents may match) or ``Require`` (a header field every such document
-  carries, with ``Values`` optionally listing the values it may take), never
-  both, and ``Message``. An id is letters, digits and ``-``, starting with a
-  letter other than ``P``, which palette's own rules keep;
+  family keys it reads), ``Forbid`` (a regular expression no block of prose of
+  those documents may match, read with its lines joined by single spaces) or
+  ``Require`` (a header field every such document carries, with ``Values``
+  optionally listing the values it may take), never both, and ``Message``. An
+  id is letters, digits and ``-``, starting with a letter other than ``P``,
+  which palette's own rules keep;
 - ``Modules``: one subsection per executable module, titled by its name. Its
   fields are ``Program`` (a project-relative path), ``Source`` (the
   project-relative files and folders the program is built from, or the program
@@ -566,10 +567,14 @@ Project rules
 A project's declarative rules and executable modules apply the same way in the
 lint tool, in every write tool's lint gate, which refuses an error in a file
 the write changes, and in ``palette check``. A declarative rule's finding
-carries its id and severity; a ``Forbid`` rule reports each prose line that
-matches, at that line, with the match; a ``Require`` rule reports a document of
-its families without the field at its title, and a value outside ``Values`` at
-the field.
+carries its id and severity. A ``Forbid`` rule reads each block of prose (a
+title, a paragraph, a list item, a field or a definition body, ending at a
+blank line, at a line that is not prose, and before a line that opens a list
+item or a field) with each line's leading and trailing whitespace removed and
+the lines joined by one space, so a phrase a line break splits matches as on
+one line; it reports every match, at the line where the match starts, with the
+match. A ``Require`` rule reports a document of its families without the field
+at its title, and a value outside ``Values`` at the field.
 
 A module runs as its ``Program``, with the single argument
 ``palette-module-1``, in the project folder, with an environment of ``PATH``

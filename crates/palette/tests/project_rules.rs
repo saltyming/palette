@@ -99,6 +99,63 @@ fn a_forbid_rule_applies_in_check_the_lint_tool_and_the_write_gate() {
 }
 
 #[test]
+fn a_forbid_rule_reads_each_block_of_prose_with_its_lines_joined() {
+    let p = Proj::valid();
+    let rule = "S002 No owner as the reason\n~~~~~~~~~~~~~~~~~~~~~~~~~~~\n\n:Severity: error\n:Families: spec\n:Forbid: the (?:owner|maintainer) decided\n:Message: Name the grounds.\n";
+    p.write(CHECKS, &checks("", rule, ""));
+    let body = "The thing has one operation, which the owner\n\
+                decided alone. Then the owner decided again.\n\
+                \n\
+                Both: the owner decided and the maintainer decided.\n\
+                \n\
+                - The first item ends with the owner\n\
+                - decided opens the second item.\n\
+                \n\
+                :One: the owner\n\
+                :Two: decided here.\n\
+                \n\
+                The paragraph before the block ends with the owner::\n\
+                \n\
+                \x20 decided in a literal block, and the owner decided.\n";
+    p.replace(SPEC, "The thing has one operation.\n", body);
+    let text = std::fs::read_to_string(p.path(SPEC)).expect("spec");
+    let line = |s: &str| {
+        text.lines()
+            .position(|l| l.contains(s))
+            .map(|i| i + 1)
+            .unwrap_or_else(|| panic!("no line holds {s:?}"))
+    };
+    let f = p.lint();
+    let mut got: Vec<usize> = of(&f, "S002").iter().map(|x| x.line).collect();
+    got.sort_unstable();
+    // The phrase split by the paragraph's line break is reported at the line where it
+    // starts, the next one in the same paragraph at its own line, and two different
+    // matches on one line each. Nothing spans two list items, two fields, or a paragraph and the
+    // literal block after it, and the literal block is not prose.
+    let mut want = vec![
+        line("which the owner"),
+        line("Then the owner decided again."),
+        line("Both: the owner"),
+        line("Both: the owner"),
+    ];
+    want.sort_unstable();
+    assert_eq!(got, want, "{}", show(&f));
+    let mut matched: Vec<&str> = of(&f, "S002").iter().map(|x| x.message.as_str()).collect();
+    matched.sort_unstable();
+    assert_eq!(
+        matched,
+        [
+            "Name the grounds. (`the maintainer decided`)",
+            "Name the grounds. (`the owner decided`)",
+            "Name the grounds. (`the owner decided`)",
+            "Name the grounds. (`the owner decided`)",
+        ],
+        "{}",
+        show(&f)
+    );
+}
+
+#[test]
 fn a_require_rule_reports_a_missing_or_other_value() {
     let p = Proj::valid();
     let rule = "S002 Designs name an owner\n~~~~~~~~~~~~~~~~~~~~~~~~~~\n\n:Severity: warning\n:Families: design\n:Require: Owner\n:Values: kernel; userland\n:Message: A design names its owning team.\n";
