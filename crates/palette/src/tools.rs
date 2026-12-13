@@ -53,14 +53,13 @@ pub fn lint(ctx: &Ctx, p: LintParams) -> Res<String> {
     let mode = edit_check_param(p.edit_check.as_deref())?;
     let links = link_check_param(p.link_check.as_deref())?;
     let snap = load(ctx, &p.project)?;
-    let an = Analysis::build(&snap);
     let paths: Vec<String> = p.paths.clone().unwrap_or_default();
     let opts = ctx.lint_options(
         mode,
         links,
         paths.iter().map(|s| s.trim().to_string()).collect(),
     );
-    let mut findings = lint::run_with(&DiskSource, &snap, &an, &opts);
+    let (_, mut findings) = lint::analyze(&DiskSource, &snap, &opts);
     if let Some(paths) = p.paths.filter(|v| !v.is_empty()) {
         let mut list: Vec<PathBuf> = Vec::new();
         for raw in paths {
@@ -83,11 +82,9 @@ pub fn lint(ctx: &Ctx, p: LintParams) -> Res<String> {
 /// `palette_status`.
 pub fn status(ctx: &Ctx, p: StatusParams) -> Res<String> {
     let snap = load(ctx, &p.project)?;
-    let an = Analysis::build(&snap);
-    let findings = lint::run_with(
+    let (an, findings) = lint::analyze(
         &DiskSource,
         &snap,
-        &an,
         &ctx.lint_options(None, None, Vec::new()),
     );
     let record = match p.record.as_deref().map(str::trim).filter(|r| !r.is_empty()) {

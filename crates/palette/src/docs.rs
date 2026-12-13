@@ -329,11 +329,15 @@ impl Snapshot {
     /// The current lines of the document `t` names; `None` when it does not exist or
     /// is not valid UTF-8.
     pub fn target_source(&self, t: &Target) -> Option<Source> {
+        self.target_lines(t).cloned()
+    }
+
+    pub(crate) fn target_lines(&self, t: &Target) -> Option<&Source> {
         let path = self.loc.target_file(t);
         match t {
-            Target::Family(..) => self.file(&path)?.doc.as_ref().map(|d| d.src.clone()),
+            Target::Family(..) => self.file(&path)?.doc.as_ref().map(|d| &d.src),
             Target::Document(_) => match self.referenced.get(&path)? {
-                Referenced::Text(s) => Some(s.clone()),
+                Referenced::Text(s) => Some(s),
                 _ => None,
             },
         }

@@ -7,7 +7,7 @@
 
 use std::path::{Path, PathBuf};
 
-use super::{Ctx, Session, WriteResult, run_write};
+use super::{Ctx, Session, WriteResult, run_tool};
 use crate::backlog::{Backlog, in_phase, parse_item_ref};
 use crate::docs::Role;
 use crate::edit;
@@ -145,7 +145,7 @@ fn set_item_field(src: &mut Source, rel: &str, id: u32, name: &str, value: &str)
 
 /// `palette_backlog_add`.
 pub fn backlog_add(ctx: &Ctx, p: BacklogAddParams) -> Res<WriteResult> {
-    run_write(ctx, &p.project, p.dry_run.unwrap_or(false), |s| {
+    run_tool(ctx, &p.project, p.dry_run.unwrap_or(false), |s| {
         if p.title.trim().is_empty() {
             return Err(PalError::invalid("title is required"));
         }
@@ -209,7 +209,7 @@ fn check_transition(cur: &str, new: &str, b: &Backlog) -> Res<()> {
 
 /// `palette_backlog_update`.
 pub fn backlog_update(ctx: &Ctx, p: BacklogUpdateParams) -> Res<WriteResult> {
-    run_write(ctx, &p.project, p.dry_run.unwrap_or(false), |s| {
+    run_tool(ctx, &p.project, p.dry_run.unwrap_or(false), |s| {
         let (path, mut src, b) = load_backlog(s)?;
         let rel = s.rel(&path);
         let id = parse_item_ref(&p.item).ok_or_else(|| {
@@ -343,7 +343,7 @@ fn link_text(text: &str, target: &str) -> String {
 
 /// `palette_phase_open`.
 pub fn phase_open(ctx: &Ctx, p: PhaseOpenParams) -> Res<WriteResult> {
-    run_write(ctx, &p.project, p.dry_run.unwrap_or(false), |s| {
+    run_tool(ctx, &p.project, p.dry_run.unwrap_or(false), |s| {
         let (bpath, mut bsrc, b) = load_backlog(s)?;
         let rel = s.rel(&bpath);
         let criteria = p.exit_criteria.clone().unwrap_or_default();
@@ -455,7 +455,7 @@ pub fn phase_open(ctx: &Ctx, p: PhaseOpenParams) -> Res<WriteResult> {
 
 /// `palette_phase_close`.
 pub fn phase_close(ctx: &Ctx, p: PhaseCloseParams) -> Res<WriteResult> {
-    run_write(ctx, &p.project, p.dry_run.unwrap_or(false), |s| {
+    run_tool(ctx, &p.project, p.dry_run.unwrap_or(false), |s| {
         let (bpath, mut bsrc, b) = load_backlog(s)?;
         let rel = s.rel(&bpath);
         let n = p.phase;
@@ -612,7 +612,7 @@ fn active_item(b: &Backlog, raw: &str) -> Res<(u32, u32)> {
 
 /// `palette_deliverable_create`.
 pub fn deliverable_create(ctx: &Ctx, p: DeliverableCreateParams) -> Res<WriteResult> {
-    run_write(ctx, &p.project, p.dry_run.unwrap_or(false), |s| {
+    run_tool(ctx, &p.project, p.dry_run.unwrap_or(false), |s| {
         let (bpath, mut bsrc, b) = load_backlog(s)?;
         let rel = s.rel(&bpath);
         let (id, phase) = active_item(&b, &p.item)?;
@@ -685,7 +685,7 @@ pub fn deliverable_create(ctx: &Ctx, p: DeliverableCreateParams) -> Res<WriteRes
 
 /// `palette_deliverable_update`.
 pub fn deliverable_update(ctx: &Ctx, p: DeliverableUpdateParams) -> Res<WriteResult> {
-    run_write(ctx, &p.project, p.dry_run.unwrap_or(false), |s| {
+    run_tool(ctx, &p.project, p.dry_run.unwrap_or(false), |s| {
         let (bpath, _, b) = load_backlog(s)?;
         let (id, _) = active_item(&b, &p.item)?;
         let it = b

@@ -28,7 +28,7 @@ use std::path::{Path, PathBuf};
 use crate::changeset::{self, Changeset, RecordState, StagingPlan};
 use crate::checks::{Checks, EditCheck, LinkCheck};
 use crate::docs::{DocFile, Snapshot};
-use crate::records::{RecId, Records};
+use crate::records::{Dependencies, RecId, Records};
 use crate::vfs::FileSource;
 
 /// `error` or `warning`.
@@ -126,10 +126,20 @@ impl Analysis {
     /// Derives records, changesets, the staging plan and each record's document state
     /// from `snap`.
     pub fn build(snap: &Snapshot) -> Analysis {
+        Self::selected(snap, changeset::plan::States::All)
+    }
+
+    pub(crate) fn selected(snap: &Snapshot, requested: changeset::plan::States) -> Self {
         let records = Records::build(snap);
         let sets = changeset::collect(snap);
-        let plan = changeset::plan(snap, &records, &sets);
-        let states = changeset::record_states(snap, &records, &sets);
+        let (plan, shared) = changeset::plan::analyze(
+            snap,
+            &records,
+            &sets,
+            &Dependencies::new(&records),
+            requested,
+        );
+        let states = changeset::owned(shared);
         Analysis {
             records,
             sets,
@@ -142,15 +152,7 @@ impl Analysis {
     /// state: what the graph needs, at a fraction of the cost. The lint needs
     /// [`Analysis::build`].
     pub fn build_for_graph(snap: &Snapshot) -> Analysis {
-        let records = Records::build(snap);
-        let sets = changeset::collect(snap);
-        let plan = changeset::plan(snap, &records, &sets);
-        Analysis {
-            records,
-            sets,
-            plan,
-            states: BTreeMap::new(),
-        }
+        Self::selected(snap, changeset::plan::States::None)
     }
 }
 
@@ -160,6 +162,7 @@ pub(crate) struct Cx<'a> {
     pub an: &'a Analysis,
     pub opts: &'a LintOptions,
     pub checks: Checks,
+    pub deps: Dependencies<'a>,
 }
 
 /// Which of the project's executable modules a run starts.
@@ -211,7 +214,54 @@ pub fn run_with(
     an: &Analysis,
     opts: &LintOptions,
 ) -> Vec<Finding> {
+    run_rules(
+        src,
+        snap,
+        an,
+        opts,
+        &an.states,
+        Dependencies::new(&an.records),
+    )
+}
+
+pub(super) type States<S> = BTreeMap<RecId, changeset::DocumentState<S>>;
+
+/// The command and MCP handlers need only the graph inputs once lint finishes.
+/// Keep shared document versions for the duration of the checks.
+pub(crate) fn analyze(
+    src: &dyn FileSource,
+    snap: &Snapshot,
+    opts: &LintOptions,
+) -> (Analysis, Vec<Finding>) {
+    let mut an = Analysis {
+        records: Records::build(snap),
+        sets: changeset::collect(snap),
+        plan: StagingPlan::default(),
+        states: BTreeMap::new(),
+    };
+    let deps = Dependencies::new(&an.records);
+    let (plan, states) = changeset::plan::analyze(
+        snap,
+        &an.records,
+        &an.sets,
+        &deps,
+        changeset::plan::States::All,
+    );
+    an.plan = plan;
+    let findings = run_rules(src, snap, &an, opts, &states, deps);
+    (an, findings)
+}
+
+fn run_rules<S: std::borrow::Borrow<crate::text::Source>>(
+    src: &dyn FileSource,
+    snap: &Snapshot,
+    an: &Analysis,
+    opts: &LintOptions,
+    states: &States<S>,
+    deps: Dependencies<'_>,
+) -> Vec<Finding> {
     let cx = Cx {
+        deps,
         src,
         snap,
         an,
@@ -222,13 +272,13 @@ pub fn run_with(
     syntax::check(&cx, &mut out);
     directive::check(&cx, &mut out);
     structure::check(&cx, &mut out);
-    links::check(&cx, &mut out);
-    relations::check(&cx, &mut out);
-    changes::check(&cx, &mut out);
+    links::check(&cx, states, &mut out);
+    relations::check(&cx, states, &mut out);
+    changes::check(&cx, states, &mut out);
     work::check(&cx, &mut out);
     stray::check(&cx, &mut out);
     summaries::check(&cx, &mut out);
-    staging::check(&cx, &mut out);
+    staging::check(&cx, states, &mut out);
     license::check(&cx, &mut out);
     project::check(&cx, &mut out);
     out.sort_by(|a, b| {

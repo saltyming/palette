@@ -6,6 +6,9 @@
 //! (that is `lint`) and does not write files.
 //! Entry point: [`Records::build`].
 
+mod dependency;
+pub(crate) use dependency::Dependencies;
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::path::PathBuf;
@@ -584,115 +587,31 @@ impl Records {
 
     /// Strongly connected groups of two or more records over every link.
     pub fn cycles(&self) -> Vec<Vec<RecId>> {
-        let mut adj: BTreeMap<RecId, Vec<RecId>> = BTreeMap::new();
+        let ids: Vec<_> = self.by_id.keys().copied().collect();
+        let index: BTreeMap<_, _> = ids.iter().enumerate().map(|(i, &id)| (id, i)).collect();
+        let mut edges = vec![Vec::new(); ids.len()];
         for e in self.edges() {
-            if e.from != e.to && self.by_id.contains_key(&e.to) {
-                adj.entry(e.from).or_default().push(e.to);
+            if let Some(&to) = index.get(&e.to) {
+                edges[index[&e.from]].push(to);
             }
         }
-        struct Tarjan<'a> {
-            adj: &'a BTreeMap<RecId, Vec<RecId>>,
-            index: BTreeMap<RecId, usize>,
-            low: BTreeMap<RecId, usize>,
-            on: BTreeSet<RecId>,
-            stack: Vec<RecId>,
-            next: usize,
-            out: Vec<Vec<RecId>>,
-        }
-        impl Tarjan<'_> {
-            fn visit(&mut self, v: RecId) {
-                self.index.insert(v, self.next);
-                self.low.insert(v, self.next);
-                self.next += 1;
-                self.stack.push(v);
-                self.on.insert(v);
-                let succ = self.adj.get(&v).cloned().unwrap_or_default();
-                for w in succ {
-                    if !self.index.contains_key(&w) {
-                        self.visit(w);
-                        let lw = self.low[&w];
-                        let lv = self.low[&v];
-                        self.low.insert(v, lv.min(lw));
-                    } else if self.on.contains(&w) {
-                        let iw = self.index[&w];
-                        let lv = self.low[&v];
-                        self.low.insert(v, lv.min(iw));
-                    }
-                }
-                if self.low[&v] == self.index[&v] {
-                    let mut comp = Vec::new();
-                    while let Some(w) = self.stack.pop() {
-                        self.on.remove(&w);
-                        comp.push(w);
-                        if w == v {
-                            break;
-                        }
-                    }
-                    if comp.len() > 1 {
-                        comp.sort();
-                        self.out.push(comp);
-                    }
-                }
-            }
-        }
-        let mut t = Tarjan {
-            adj: &adj,
-            index: BTreeMap::new(),
-            low: BTreeMap::new(),
-            on: BTreeSet::new(),
-            stack: Vec::new(),
-            next: 0,
-            out: Vec::new(),
-        };
-        let nodes: Vec<RecId> = self.by_id.keys().copied().collect();
-        for n in nodes {
-            if !t.index.contains_key(&n) {
-                t.visit(n);
-            }
-        }
-        t.out.sort();
-        t.out
+        let mut cycles: Vec<_> = dependency::components(&edges)
+            .into_iter()
+            .filter(|g| g.len() > 1)
+            .map(|g| {
+                let mut members: Vec<_> = g.into_iter().map(|i| ids[i]).collect();
+                members.sort();
+                members
+            })
+            .collect();
+        cycles.sort();
+        cycles
     }
 
     /// Orders `ids` so that a record comes after every record of its dependency closure
     /// that is also in `ids`. Ties (and cycles) break by date, kind, number.
     pub fn dependency_order(&self, ids: &[RecId]) -> Vec<RecId> {
-        let set: BTreeSet<RecId> = ids.iter().copied().collect();
-        let key = |id: &RecId| {
-            (
-                self.get(*id)
-                    .and_then(|r| r.date.clone())
-                    .unwrap_or_default(),
-                *id,
-            )
-        };
-        let mut remaining: BTreeSet<RecId> = set.clone();
-        let mut out = Vec::new();
-        while !remaining.is_empty() {
-            let ready: Vec<RecId> = remaining
-                .iter()
-                .copied()
-                .filter(|id| {
-                    !self
-                        .closure(*id)
-                        .iter()
-                        .any(|d| remaining.contains(d) && d != id)
-                })
-                .collect();
-            let pick = if ready.is_empty() {
-                remaining.iter().copied().min_by_key(key)
-            } else {
-                ready.into_iter().min_by_key(key)
-            };
-            match pick {
-                Some(p) => {
-                    remaining.remove(&p);
-                    out.push(p);
-                }
-                None => break,
-            }
-        }
-        out
+        Dependencies::new(self).order(ids.iter().copied())
     }
 }
 

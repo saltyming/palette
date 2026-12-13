@@ -9,12 +9,17 @@
 //! Entry points: [`Changeset::parse`], [`apply_edit`], [`create_document`], [`plan`],
 //! [`record_states`].
 
+mod execute;
+pub(crate) mod plan;
+
+use std::borrow::Borrow;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
+use std::sync::Arc;
 
 use crate::docs::{Role, Snapshot};
 use crate::layout::{CREATE_TARGETS, Target};
-use crate::records::{RecId, Records};
+use crate::records::{Dependencies, RecId, Records};
 use crate::rst::{Doc, HOUSE_CHARS, Kind};
 use crate::text::Source;
 use crate::util::re;
@@ -477,54 +482,6 @@ fn maintained_source(snap: &Snapshot, spelling: &str) -> Option<Source> {
     snap.target_source(&snap.target(spelling).ok()?)
 }
 
-/// Applies the edits of `id`'s changeset to `docs` (working copies keyed by the
-/// target's spelling). Edits that fail are collected in `failures` and skipped; a
-/// document that is not a target is never touched.
-fn apply_changeset(
-    snap: &Snapshot,
-    id: RecId,
-    cs: &Changeset,
-    docs: &mut BTreeMap<String, Option<Source>>,
-    failures: &mut Vec<Failure>,
-) {
-    let Some(cs_doc) = snap.files[cs.file].doc.as_ref() else {
-        return;
-    };
-    for de in &cs.docs {
-        let Some(target) = &de.target else {
-            continue;
-        };
-        let entry = docs
-            .entry(de.doc.clone())
-            .or_insert_with(|| snap.target_source(target));
-        for e in &de.edits {
-            let res = match (e.kind, entry.as_mut()) {
-                (EditKind::Create, _) if !target.can_create() => {
-                    Err(format!("`{}`: {CREATE_TARGETS}", de.doc))
-                }
-                (EditKind::Create, None) => create_document(cs_doc, e).map(|s| *entry = Some(s)),
-                (EditKind::Create, Some(_)) => Err(format!(
-                    "`{}` already exists; a Create edit needs a new document",
-                    de.doc
-                )),
-                (_, Some(src)) => apply_edit(src, cs_doc, e),
-                (_, None) => Err(format!(
-                    "`{}` does not exist and no edit creates it",
-                    de.doc
-                )),
-            };
-            if let Err(message) = res {
-                failures.push(Failure {
-                    record: id,
-                    file: cs.file,
-                    line: e.line,
-                    message,
-                });
-            }
-        }
-    }
-}
-
 /// Statuses whose changesets take part in checks.
 pub fn is_checked_status(status: &str) -> bool {
     matches!(status, "Draft" | "Proposed" | "Accepted")
@@ -533,70 +490,40 @@ pub fn is_checked_status(status: &str) -> bool {
 /// Builds the staging documents: every `Accepted` record's changeset applied to its
 /// maintained documents in dependency order.
 pub fn plan(snap: &Snapshot, records: &Records, sets: &BTreeMap<RecId, Changeset>) -> StagingPlan {
-    let accepted: Vec<RecId> = sets
-        .keys()
-        .copied()
-        .filter(|id| records.get(*id).and_then(|r| r.status.as_deref()) == Some("Accepted"))
-        .collect();
-    let mut working: BTreeMap<String, Option<Source>> = BTreeMap::new();
-    let mut applied: BTreeMap<String, (Target, Vec<RecId>)> = BTreeMap::new();
-    let mut failures = Vec::new();
-    for id in records.dependency_order(&accepted) {
-        let Some(cs) = sets.get(&id) else { continue };
-        apply_changeset(snap, id, cs, &mut working, &mut failures);
-        for de in &cs.docs {
-            if let Some(t) = &de.target {
-                applied
-                    .entry(de.doc.clone())
-                    .or_insert_with(|| (t.clone(), Vec::new()))
-                    .1
-                    .push(id);
-            }
-        }
-    }
-    let mut out = StagingPlan {
-        docs: BTreeMap::new(),
-        failures,
-    };
-    for (spelling, src) in working {
-        if let Some(source) = src
-            && let Some((target, records)) = applied.remove(&spelling)
-        {
-            let from_existing = snap.target_source(&target).is_some();
-            out.docs.insert(
-                spelling,
-                Staged {
-                    target,
-                    source,
-                    records,
-                    from_existing,
-                },
-            );
-        }
-    }
-    out
+    plan::analyze(
+        snap,
+        records,
+        sets,
+        &Dependencies::new(records),
+        plan::States::None,
+    )
+    .0
 }
 
 /// The maintained documents as one record's changeset sees them: the edits of the
 /// record's dependency closure applied in dependency order, then its own edits. Only
 /// documents some edit touches are held; every other one is read from disk.
-pub struct RecordState {
+pub type RecordState = DocumentState<Source>;
+
+/// Storage for one record's versions. The lint borrows shared sources while
+/// callers of `record_states` receive independently editable sources.
+pub struct DocumentState<S> {
     /// Touched documents after the closure's edits, by logical path (`None`: no such
     /// document).
-    pub base: BTreeMap<String, Option<Source>>,
+    pub base: BTreeMap<String, Option<S>>,
     /// `base` with the record's own edits applied too.
-    pub own: BTreeMap<String, Option<Source>>,
+    pub own: BTreeMap<String, Option<S>>,
     /// The record's own edits that did not resolve.
     pub failures: Vec<Failure>,
 }
 
-impl RecordState {
+impl<S: Borrow<Source>> DocumentState<S> {
     /// Logical document `logical` before the record's own edits (`own` false) or after
     /// them (`own` true); `None` when it neither exists on disk nor is created.
     pub fn source(&self, snap: &Snapshot, logical: &str, own: bool) -> Option<Source> {
         let map = if own { &self.own } else { &self.base };
         match map.get(logical) {
-            Some(held) => held.clone(),
+            Some(held) => held.as_ref().map(|src| src.borrow().clone()),
             None => maintained_source(snap, logical),
         }
     }
@@ -624,42 +551,53 @@ pub fn record_states(
     records: &Records,
     sets: &BTreeMap<RecId, Changeset>,
 ) -> BTreeMap<RecId, RecordState> {
-    let mut ids: BTreeSet<RecId> = records.list.iter().filter_map(Records::id_of).collect();
-    ids.extend(sets.keys().copied());
-    let mut out = BTreeMap::new();
-    for id in ids {
-        let closure: Vec<RecId> = records
-            .dependency_order(&records.closure(id).into_iter().collect::<Vec<_>>())
-            .into_iter()
-            .filter(|c| sets.contains_key(c))
-            .collect();
-        let mut base: BTreeMap<String, Option<Source>> = BTreeMap::new();
-        let mut ignored = Vec::new();
-        for dep in closure {
-            if let Some(dep_cs) = sets.get(&dep) {
-                apply_changeset(snap, dep, dep_cs, &mut base, &mut ignored);
-            }
-        }
-        let mut own = base.clone();
-        let mut failures = Vec::new();
-        if let Some(cs) = sets.get(&id) {
-            apply_changeset(snap, id, cs, &mut own, &mut failures);
-        }
-        out.insert(
-            id,
-            RecordState {
-                base,
-                own,
-                failures,
-            },
-        );
+    owned(
+        plan::analyze(
+            snap,
+            records,
+            sets,
+            &Dependencies::new(records),
+            plan::States::All,
+        )
+        .1,
+    )
+}
+
+// Public callers can mutate each Source independently. Keep the shared
+// representation until a caller actually requests the owned maps.
+pub(crate) fn owned(states: plan::SharedStates) -> BTreeMap<RecId, RecordState> {
+    fn materialize(
+        docs: BTreeMap<String, Option<Arc<Source>>>,
+    ) -> BTreeMap<String, Option<Source>> {
+        docs.into_iter()
+            .map(|(p, s)| (p, s.map(Arc::unwrap_or_clone)))
+            .collect()
     }
-    out
+    states
+        .into_iter()
+        .map(|(id, st)| {
+            (
+                id,
+                RecordState {
+                    base: materialize(st.base),
+                    own: materialize(st.own),
+                    failures: st.failures,
+                },
+            )
+        })
+        .collect()
 }
 
 /// The edits of every checked record that do not resolve against its maintained
 /// documents with only the record's dependency closure applied.
 pub fn check_resolution(records: &Records, states: &BTreeMap<RecId, RecordState>) -> Vec<Failure> {
+    resolution_failures(records, states)
+}
+
+pub(crate) fn resolution_failures<S>(
+    records: &Records,
+    states: &BTreeMap<RecId, DocumentState<S>>,
+) -> Vec<Failure> {
     let mut out = Vec::new();
     for (id, st) in states {
         let checked = records
@@ -678,6 +616,14 @@ pub fn check_resolution(records: &Records, states: &BTreeMap<RecId, RecordState>
 pub fn find_conflicts(
     records: &Records,
     sets: &BTreeMap<RecId, Changeset>,
+) -> Vec<(RecId, RecId, String, String)> {
+    conflicts(records, sets, &Dependencies::new(records))
+}
+
+pub(crate) fn conflicts(
+    records: &Records,
+    sets: &BTreeMap<RecId, Changeset>,
+    deps: &Dependencies<'_>,
 ) -> Vec<(RecId, RecId, String, String)> {
     let mut owners: BTreeMap<(String, String), BTreeSet<RecId>> = BTreeMap::new();
     for (id, cs) in sets {
@@ -707,7 +653,7 @@ pub fn find_conflicts(
         let ids: Vec<RecId> = ids.into_iter().collect();
         for (i, a) in ids.iter().enumerate() {
             for b in &ids[i + 1..] {
-                if !records.closure(*a).contains(b) && !records.closure(*b).contains(a) {
+                if !deps.contains(*a, *b) && !deps.contains(*b, *a) {
                     out.push((*a, *b, doc.clone(), target.clone()));
                 }
             }

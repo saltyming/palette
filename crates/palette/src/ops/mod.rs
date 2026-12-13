@@ -19,6 +19,7 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
+use crate::changeset::plan::States;
 use crate::docs::{DocFile, Snapshot};
 use crate::errors::{PalError, Res};
 use crate::generated;
@@ -238,6 +239,16 @@ pub fn run_write<F>(ctx: &Ctx, project: &str, dry_run: bool, op: F) -> Res<Write
 where
     F: FnOnce(&mut Session<'_, '_>) -> Res<Vec<String>>,
 {
+    transaction(ctx, project, dry_run, true, true, States::All, op)
+}
+
+// Built-in operations only consume the graph, except changeset_edit which
+// also needs the base of the record being edited. External callbacks retain
+// access to the complete owned state maps through run_write.
+fn run_tool<F>(ctx: &Ctx, project: &str, dry_run: bool, op: F) -> Res<WriteResult>
+where
+    F: FnOnce(&mut Session<'_, '_>) -> Res<Vec<String>>,
+{
     run_transaction(ctx, project, dry_run, true, op)
 }
 
@@ -255,7 +266,7 @@ fn run_transaction<F>(
 where
     F: FnOnce(&mut Session<'_, '_>) -> Res<Vec<String>>,
 {
-    transaction(ctx, project, dry_run, need_layout, true, op)
+    transaction(ctx, project, dry_run, need_layout, true, States::None, op)
 }
 
 /// What `op` would change, as a dry run without the lint gate: for a report that
@@ -264,7 +275,7 @@ fn preview<F>(ctx: &Ctx, project: &str, op: F) -> Res<WriteResult>
 where
     F: FnOnce(&mut Session<'_, '_>) -> Res<Vec<String>>,
 {
-    transaction(ctx, project, true, false, false, op)
+    transaction(ctx, project, true, false, false, States::None, op)
 }
 
 fn transaction<F>(
@@ -273,6 +284,7 @@ fn transaction<F>(
     dry_run: bool,
     need_layout: bool,
     gate: bool,
+    requested: States,
     op: F,
 ) -> Res<WriteResult>
 where
@@ -301,7 +313,7 @@ where
     let mut ov = Overlay::new(&disk);
     let snap = Snapshot::load(&ov, &root)?;
     refuse_without_staging(&snap)?;
-    let an = Analysis::build(&snap);
+    let an = Analysis::selected(&snap, requested);
     let license = crate::checks::Checks::read(&snap).license;
     let allocated = {
         let mut sess = Session {
@@ -393,7 +405,7 @@ fn generate_files(ctx: &Ctx, project: &str, dry_run: bool) -> Res<WriteResult> {
 
 fn regenerate(ov: &mut Overlay<'_>, root: &Path) -> Res<()> {
     let snap = Snapshot::load(&*ov, root)?;
-    let an = Analysis::build(&snap);
+    let an = Analysis::build_for_graph(&snap);
     let wanted = generated::generate(&snap, &an.records, &an.sets, &an.plan);
     let io = |p: &Path, e: io::Error| PalError::io(&format!("reading {}", p.display()), &e);
     for (path, src) in &wanted {
@@ -427,13 +439,7 @@ fn finish(
     let changes = ov.effective_changes();
     let touched: Vec<String> = changes.iter().map(|(p, _, _)| rel_slash(root, p)).collect();
     let snap = Snapshot::load(&*ov, root)?;
-    let an = Analysis::build(&snap);
-    let findings = lint::run_with(
-        &*ov,
-        &snap,
-        &an,
-        &ctx.lint_options(None, None, touched.clone()),
-    );
+    let (_, findings) = lint::analyze(&*ov, &snap, &ctx.lint_options(None, None, touched.clone()));
     let blocking: Vec<&lint::Finding> = findings
         .iter()
         .filter(|f| gate && f.severity == Severity::Error && touched.contains(&f.file))

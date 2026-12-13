@@ -12,7 +12,7 @@ use crate::graph::{
     BASE_LEN, Graph, NodeKind, SUMMARY_BASE_FIELD, SUMMARY_FIELD, base_of, document_digest,
     heading_path, leading_fields, section_digest,
 };
-use crate::ops::{Ctx, WriteResult, run_write};
+use crate::ops::{Ctx, WriteResult, run_tool};
 use crate::params::SummarizeParams;
 use crate::rst::{Doc, Field, Kind};
 use crate::util::wrap_words;
@@ -43,7 +43,7 @@ pub fn summarize(ctx: &Ctx, p: SummarizeParams) -> Res<WriteResult> {
             "`summary` is empty; give what the text states in one to three sentences",
         ));
     }
-    run_write(ctx, &p.project, p.dry_run.unwrap_or(false), |s| {
+    run_tool(ctx, &p.project, p.dry_run.unwrap_or(false), |s| {
         let g = Graph::build(&s.snap, &s.an);
         let n = g.lookup(&p.node).map_err(PalError::not_found)?;
         let node = &g.nodes[n];
